@@ -1,0 +1,38 @@
+import { createApp } from 'vue';
+import ElementPlus from 'element-plus';
+import es from 'element-plus/es/locale/lang/es';
+
+import 'element-plus/dist/index.css';
+
+import ModulePlaceholder from './ModulePlaceholder.vue';
+
+const components = {
+    'module-placeholder': ModulePlaceholder,
+};
+
+/**
+ * Mount every Vue island found in the current Blade page.
+ */
+export function mountIslands(islands) {
+    islands.forEach((element) => {
+        const component = components[element.dataset.vueComponent];
+
+        if (!component) {
+            console.warn(`[Vue] Componente no registrado: ${element.dataset.vueComponent}`);
+
+            return;
+        }
+
+        let props = {};
+
+        if (element.dataset.props) {
+            try {
+                props = JSON.parse(element.dataset.props);
+            } catch (error) {
+                console.error('[Vue] No se pudieron leer los props del componente.', error);
+            }
+        }
+
+        createApp(component, props).use(ElementPlus, { locale: es }).mount(element);
+    });
+}
