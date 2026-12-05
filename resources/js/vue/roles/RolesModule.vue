@@ -1,0 +1,1034 @@
+<script setup>
+import { computed, ref } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+    Connection,
+    Delete,
+    EditPen,
+    Key,
+    Lock,
+    Management,
+    Plus,
+    Refresh,
+    Search,
+    UserFilled,
+} from '@element-plus/icons-vue';
+
+import PermissionFormDialog from './PermissionFormDialog.vue';
+import RoleFormDialog from './RoleFormDialog.vue';
+import { errorMessage, sendDelete } from './api';
+
+const props = defineProps({
+    roles: {
+        type: Array,
+        default: () => [],
+    },
+    permissions: {
+        type: Array,
+        default: () => [],
+    },
+    modules: {
+        type: Array,
+        default: () => [],
+    },
+    storeUrl: {
+        type: String,
+        required: true,
+    },
+    permissionStoreUrl: {
+        type: String,
+        required: true,
+    },
+});
+
+const rows = ref([...props.roles]);
+const permissionRows = ref([...props.permissions]);
+
+const activeTab = ref('roles');
+const search = ref('');
+const permissionSearch = ref('');
+const moduleFilter = ref('');
+
+const roleDialogVisible = ref(false);
+const editingRole = ref(null);
+const permissionDialogVisible = ref(false);
+const editingPermission = ref(null);
+const deletingRoleId = ref(null);
+const deletingPermissionId = ref(null);
+
+const liveStats = computed(() => [
+    {
+        key: 'roles',
+        label: 'Roles',
+        value: rows.value.length,
+        icon: Management,
+        tone: 'indigo',
+    },
+    {
+        key: 'permissions',
+        label: 'Permisos',
+        value: permissionRows.value.length,
+        icon: Key,
+        tone: 'violet',
+    },
+    {
+        key: 'assignments',
+        label: 'Permisos asignados',
+        value: rows.value.reduce((total, role) => total + role.permissions_count, 0),
+        icon: Connection,
+        tone: 'amber',
+    },
+    {
+        key: 'users',
+        label: 'Usuarios con rol',
+        value: rows.value.reduce((total, role) => total + role.users_count, 0),
+        icon: UserFilled,
+        tone: 'emerald',
+    },
+]);
+
+const permissionsByModule = computed(() => {
+    const map = {};
+
+    permissionRows.value.forEach((permission) => {
+        if (!map[permission.module]) {
+            map[permission.module] = [];
+        }
+
+        map[permission.module].push(permission);
+    });
+
+    return map;
+});
+
+const filteredRoles = computed(() => {
+    const term = search.value.trim().toLowerCase();
+
+    if (!term) {
+        return rows.value;
+    }
+
+    return rows.value.filter((role) =>
+        [role.name, role.slug, role.description]
+            .filter(Boolean)
+            .some((value) => String(value).toLowerCase().includes(term)),
+    );
+});
+
+const filteredPermissionGroups = computed(() => {
+    const term = permissionSearch.value.trim().toLowerCase();
+
+    return props.modules
+        .filter((module) => !moduleFilter.value || module.value === moduleFilter.value)
+        .map((module) => {
+            const items = (permissionsByModule.value[module.value] ?? []).filter((permission) => {
+                if (!term) {
+                    return true;
+                }
+
+                return [permission.name, permission.key, permission.description]
+                    .filter(Boolean)
+                    .some((value) => String(value).toLowerCase().includes(term));
+            });
+
+            return { ...module, items };
+        })
+        .filter((group) => group.items.length > 0);
+});
+
+const tabs = computed(() => [
+    { key: 'roles', label: 'Roles', count: rows.value.length },
+    { key: 'permissions', label: 'Catálogo de permisos', count: permissionRows.value.length },
+]);
+
+function moduleCoverage(role) {
+    return props.modules
+        .map((module) => {
+            const items = permissionsByModule.value[module.value] ?? [];
+
+            return {
+                value: module.value,
+                label: module.label,
+                total: items.length,
+                granted: items.filter((permission) => role.permission_keys.includes(permission.key)).length,
+            };
+        })
+        .filter((module) => module.total > 0);
+}
+
+function coverageTone(module) {
+    if (module.granted === 0) {
+        return 'none';
+    }
+
+    return module.granted === module.total ? 'full' : 'partial';
+}
+
+function openCreateRole() {
+    editingRole.value = null;
+    roleDialogVisible.value = true;
+}
+
+function openEditRole(role) {
+    editingRole.value = role;
+    roleDialogVisible.value = true;
+}
+
+function openCreatePermission() {
+    editingPermission.value = null;
+    permissionDialogVisible.value = true;
+}
+
+function openEditPermission(permission) {
+    editingPermission.value = permission;
+    permissionDialogVisible.value = true;
+}
+
+function applyState(payload) {
+    if (Array.isArray(payload?.roles)) {
+        rows.value = payload.roles;
+    }
+
+    if (Array.isArray(payload?.permissions)) {
+        permissionRows.value = payload.permissions;
+    }
+}
+
+function handleRoleSaved(payload) {
+    applyState(payload);
+    roleDialogVisible.value = false;
+    ElMessage.success(payload?.message ?? 'Rol guardado.');
+}
+
+function handlePermissionSaved(payload) {
+    applyState(payload);
+    permissionDialogVisible.value = false;
+    ElMessage.success(payload?.message ?? 'Permiso guardado.');
+}
+
+async function confirmDeleteRole(role) {
+    try {
+        await ElMessageBox.confirm(
+            `Se eliminará el rol «${role.name}» y sus ${role.permissions_count} permiso(s) asignados. Esta acción no se puede deshacer.`,
+            'Eliminar rol',
+            {
+                confirmButtonText: 'Sí, eliminar',
+                cancelButtonText: 'Cancelar',
+                type: 'warning',
+                confirmButtonClass: 'el-button--danger',
+            },
+        );
+    } catch (error) {
+        return;
+    }
+
+    deletingRoleId.value = role.id;
+
+    try {
+        const response = await sendDelete(role.delete_url);
+
+        if (!response.ok) {
+            ElMessage.error(errorMessage(response, 'No se pudo eliminar el rol.'));
+
+            return;
+        }
+
+        applyState(response.data);
+        ElMessage.success(response.data?.message ?? 'Rol eliminado.');
+    } catch (error) {
+        ElMessage.error('No se pudo conectar con el servidor.');
+    } finally {
+        deletingRoleId.value = null;
+    }
+}
+
+async function confirmDeletePermission(permission) {
+    const note = permission.roles_count > 0
+        ? ` Se quitará de ${permission.roles_count} rol(es).`
+        : '';
+
+    try {
+        await ElMessageBox.confirm(
+            `Se eliminará el permiso «${permission.name}».${note}`,
+            'Eliminar permiso',
+            {
+                confirmButtonText: 'Sí, eliminar',
+                cancelButtonText: 'Cancelar',
+                type: 'warning',
+                confirmButtonClass: 'el-button--danger',
+            },
+        );
+    } catch (error) {
+        return;
+    }
+
+    deletingPermissionId.value = permission.id;
+
+    try {
+        const response = await sendDelete(permission.delete_url);
+
+        if (!response.ok) {
+            ElMessage.error(errorMessage(response, 'No se pudo eliminar el permiso.'));
+
+            return;
+        }
+
+        applyState(response.data);
+        ElMessage.success(response.data?.message ?? 'Permiso eliminado.');
+    } catch (error) {
+        ElMessage.error('No se pudo conectar con el servidor.');
+    } finally {
+        deletingPermissionId.value = null;
+    }
+}
+</script>
+
+<template>
+    <div class="roles-module">
+        <div class="stats-grid">
+            <div v-for="stat in liveStats" :key="stat.key" class="stat-card" :class="`stat-card--${stat.tone}`">
+                <span class="stat-card__icon">
+                    <el-icon :size="20"><component :is="stat.icon" /></el-icon>
+                </span>
+                <div class="stat-card__body">
+                    <p class="stat-card__value">{{ stat.value }}</p>
+                    <p class="stat-card__label">{{ stat.label }}</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="module-tabs">
+            <button
+                v-for="tab in tabs"
+                :key="tab.key"
+                type="button"
+                class="module-tabs__button"
+                :class="{ 'module-tabs__button--active': activeTab === tab.key }"
+                @click="activeTab = tab.key"
+            >
+                {{ tab.label }}
+                <span class="module-tabs__count">{{ tab.count }}</span>
+            </button>
+        </div>
+
+        <section v-show="activeTab === 'roles'" class="panel">
+            <div class="toolbar">
+                <el-input
+                    v-model="search"
+                    class="toolbar__search"
+                    placeholder="Buscar rol por nombre o descripción"
+                    clearable
+                    :prefix-icon="Search"
+                />
+
+                <div class="toolbar__actions">
+                    <el-button :icon="Refresh" @click="search = ''">Limpiar</el-button>
+                    <el-button type="primary" :icon="Plus" @click="openCreateRole">Nuevo rol</el-button>
+                </div>
+            </div>
+
+            <div v-if="filteredRoles.length" class="role-grid">
+                <article
+                    v-for="role in filteredRoles"
+                    :key="role.id"
+                    class="role-card"
+                    :class="{ 'role-card--admin': role.is_admin }"
+                >
+                    <header class="role-card__head">
+                        <span class="role-card__icon">
+                            <el-icon :size="20">
+                                <component :is="role.is_admin ? Lock : Management" />
+                            </el-icon>
+                        </span>
+
+                        <div class="role-card__title">
+                            <div class="role-card__name-row">
+                                <h3 class="role-card__name">{{ role.name }}</h3>
+                                <el-tag v-if="role.is_admin" type="warning" effect="light" round size="small">
+                                    Protegido
+                                </el-tag>
+                            </div>
+                            <code class="role-card__slug">{{ role.slug }}</code>
+                        </div>
+
+                        <span class="role-card__users">
+                            <el-icon :size="13"><UserFilled /></el-icon>
+                            {{ role.users_count }}
+                        </span>
+                    </header>
+
+                    <p class="role-card__description">
+                        {{ role.description || 'Sin descripción.' }}
+                    </p>
+
+                    <div class="role-card__coverage">
+                        <span
+                            v-for="module in moduleCoverage(role)"
+                            :key="module.value"
+                            :class="['coverage-chip', `coverage-chip--${coverageTone(module)}`]"
+                            :title="`${module.granted} de ${module.total} permisos`"
+                        >
+                            {{ module.label }}
+                            <b>{{ module.granted }}/{{ module.total }}</b>
+                        </span>
+                    </div>
+
+                    <footer class="role-card__foot">
+                        <span class="role-card__count">{{ role.permissions_count }} permiso(s)</span>
+
+                        <div class="role-card__actions">
+                            <el-tooltip content="Editar rol" placement="top">
+                                <el-button link type="primary" :icon="EditPen" @click="openEditRole(role)" />
+                            </el-tooltip>
+
+                            <el-tooltip
+                                :content="
+                                    role.is_admin
+                                        ? 'El rol Administrador no se puede eliminar'
+                                        : role.users_count > 0
+                                          ? 'Tiene usuarios asignados; reasígnalos primero'
+                                          : 'Eliminar rol'
+                                "
+                                placement="top"
+                            >
+                                <span>
+                                    <el-button
+                                        link
+                                        type="danger"
+                                        :icon="Delete"
+                                        :disabled="role.is_admin || role.users_count > 0"
+                                        :loading="deletingRoleId === role.id"
+                                        @click="confirmDeleteRole(role)"
+                                    />
+                                </span>
+                            </el-tooltip>
+                        </div>
+                    </footer>
+                </article>
+            </div>
+
+            <div v-else class="empty-panel">
+                <el-empty
+                    :image-size="90"
+                    :description="
+                        rows.length ? 'No encontramos roles con esa búsqueda.' : 'Todavía no hay roles creados.'
+                    "
+                />
+                <el-button v-if="!rows.length" type="primary" :icon="Plus" @click="openCreateRole">
+                    Crear el primer rol
+                </el-button>
+            </div>
+        </section>
+
+        <section v-show="activeTab === 'permissions'" class="panel">
+            <div class="toolbar">
+                <el-input
+                    v-model="permissionSearch"
+                    class="toolbar__search"
+                    placeholder="Buscar permiso por nombre, clave o descripción"
+                    clearable
+                    :prefix-icon="Search"
+                />
+
+                <el-select v-model="moduleFilter" class="toolbar__filter" placeholder="Todos los módulos" clearable>
+                    <el-option
+                        v-for="module in modules"
+                        :key="module.value"
+                        :label="module.label"
+                        :value="module.value"
+                    />
+                </el-select>
+
+                <div class="toolbar__actions">
+                    <el-button :icon="Refresh" @click="permissionSearch = ''; moduleFilter = ''">
+                        Limpiar
+                    </el-button>
+                    <el-button type="primary" :icon="Plus" @click="openCreatePermission">
+                        Nuevo permiso
+                    </el-button>
+                </div>
+            </div>
+
+            <div v-if="filteredPermissionGroups.length" class="permission-groups">
+                <section v-for="group in filteredPermissionGroups" :key="group.value" class="permission-group">
+                    <header class="permission-group__head">
+                        <h3 class="permission-group__title">{{ group.label }}</h3>
+                        <span class="permission-group__count">{{ group.items.length }} permiso(s)</span>
+                        <span class="permission-group__line"></span>
+                    </header>
+
+                    <div class="permission-list">
+                        <article v-for="permission in group.items" :key="permission.id" class="permission-row">
+                            <span class="permission-row__icon">
+                                <el-icon :size="15"><Key /></el-icon>
+                            </span>
+
+                            <div class="permission-row__body">
+                                <div class="permission-row__title">
+                                    <span class="permission-row__name">{{ permission.name }}</span>
+                                    <code class="permission-row__key">{{ permission.key }}</code>
+                                </div>
+                                <p class="permission-row__description">
+                                    {{ permission.description || 'Sin descripción.' }}
+                                </p>
+                            </div>
+
+                            <span class="permission-row__roles">
+                                {{ permission.roles_count }} rol(es)
+                            </span>
+
+                            <div class="permission-row__actions">
+                                <el-tooltip content="Editar permiso" placement="top">
+                                    <el-button
+                                        link
+                                        type="primary"
+                                        :icon="EditPen"
+                                        @click="openEditPermission(permission)"
+                                    />
+                                </el-tooltip>
+                                <el-tooltip content="Eliminar permiso" placement="top">
+                                    <el-button
+                                        link
+                                        type="danger"
+                                        :icon="Delete"
+                                        :loading="deletingPermissionId === permission.id"
+                                        @click="confirmDeletePermission(permission)"
+                                    />
+                                </el-tooltip>
+                            </div>
+                        </article>
+                    </div>
+                </section>
+            </div>
+
+            <div v-else class="empty-panel">
+                <el-empty
+                    :image-size="90"
+                    :description="
+                        permissionRows.length
+                            ? 'No encontramos permisos con ese filtro.'
+                            : 'Todavía no hay permisos en el catálogo.'
+                    "
+                />
+                <el-button
+                    v-if="!permissionRows.length"
+                    type="primary"
+                    :icon="Plus"
+                    @click="openCreatePermission"
+                >
+                    Crear el primer permiso
+                </el-button>
+            </div>
+        </section>
+
+        <RoleFormDialog
+            v-model="roleDialogVisible"
+            :role="editingRole"
+            :permissions="permissionRows"
+            :modules="modules"
+            :store-url="storeUrl"
+            @saved="handleRoleSaved"
+        />
+
+        <PermissionFormDialog
+            v-model="permissionDialogVisible"
+            :permission="editingPermission"
+            :modules="modules"
+            :store-url="permissionStoreUrl"
+            @saved="handlePermissionSaved"
+        />
+    </div>
+</template>
+
+<style scoped>
+.roles-module {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+/* Métricas */
+.stats-grid {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+.stat-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 18px;
+    border: 1px solid #e6eaf2;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
+}
+
+.stat-card__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    flex-shrink: 0;
+}
+
+.stat-card--indigo .stat-card__icon {
+    background: #eef2ff;
+    color: #4f46e5;
+}
+
+.stat-card--violet .stat-card__icon {
+    background: #f5f3ff;
+    color: #7c3aed;
+}
+
+.stat-card--amber .stat-card__icon {
+    background: #fffbeb;
+    color: #d97706;
+}
+
+.stat-card--emerald .stat-card__icon {
+    background: #ecfdf5;
+    color: #059669;
+}
+
+.stat-card__body {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.stat-card__value {
+    margin: 0;
+    font-size: 1.45rem;
+    font-weight: 650;
+    color: #0f172a;
+}
+
+.stat-card__label {
+    margin: 0;
+    font-size: 0.76rem;
+    color: #64748b;
+}
+
+/* Pestañas */
+.module-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    width: fit-content;
+    padding: 4px;
+    border-radius: 14px;
+    background: #eef2f7;
+}
+
+.module-tabs__button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #64748b;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.module-tabs__button:hover {
+    color: #334155;
+}
+
+.module-tabs__button--active {
+    background: #fff;
+    color: #0f172a;
+    box-shadow: 0 10px 20px -16px rgba(15, 23, 42, 0.55);
+}
+
+.module-tabs__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #475569;
+}
+
+.module-tabs__button--active .module-tabs__count {
+    background: #e0e7ff;
+    color: #4338ca;
+}
+
+/* Paneles */
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 20px 45px -38px rgba(15, 23, 42, 0.45);
+}
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.toolbar__search {
+    width: min(360px, 100%);
+}
+
+.toolbar__filter {
+    width: 200px;
+}
+
+.toolbar__actions {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+
+/* Tarjetas de rol */
+.role-grid {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+}
+
+.role-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 22px 44px -42px rgba(15, 23, 42, 0.55);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.role-card:hover {
+    transform: translateY(-2px);
+    border-color: #dbe1ec;
+    box-shadow: 0 28px 50px -40px rgba(15, 23, 42, 0.6);
+}
+
+.role-card--admin {
+    background:
+        radial-gradient(120% 140% at 100% 0%, rgba(251, 191, 36, 0.12) 0%, rgba(255, 255, 255, 0) 55%),
+        #fff;
+    border-color: #fde68a;
+}
+
+.role-card__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.role-card__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    background: #eef2ff;
+    color: #4f46e5;
+}
+
+.role-card--admin .role-card__icon {
+    background: #fffbeb;
+    color: #d97706;
+}
+
+.role-card__title {
+    flex: 1;
+    min-width: 0;
+}
+
+.role-card__name-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.role-card__name {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 650;
+    color: #0f172a;
+    overflow-wrap: anywhere;
+}
+
+.role-card__slug {
+    display: inline-block;
+    margin-top: 2px;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: #f1f5f9;
+    font-size: 0.66rem;
+    font-weight: 600;
+    color: #64748b;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.role-card__users {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #475569;
+    white-space: nowrap;
+}
+
+.role-card__description {
+    margin: 0;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: #64748b;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.role-card__coverage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.coverage-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+
+.coverage-chip b {
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.coverage-chip--full {
+    background: #ecfdf5;
+    color: #047857;
+}
+
+.coverage-chip--partial {
+    background: #eef2ff;
+    color: #4338ca;
+}
+
+.coverage-chip--none {
+    background: #f1f5f9;
+    color: #94a3b8;
+}
+
+.role-card__foot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid #eef2f7;
+}
+
+.role-card__count {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #475569;
+}
+
+.role-card__actions {
+    display: flex;
+    gap: 2px;
+    margin-left: auto;
+}
+
+/* Permisos */
+.permission-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.permission-group__head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.permission-group__title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.permission-group__count {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #eef2f7;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #64748b;
+}
+
+.permission-group__line {
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(to right, #e2e8f0, rgba(226, 232, 240, 0));
+}
+
+.permission-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.permission-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid #eef2f7;
+    border-radius: 14px;
+    background: #fcfdff;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.permission-row:hover {
+    border-color: #dbe1ec;
+    background: #fff;
+}
+
+.permission-row__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 9px;
+    background: #eef2ff;
+    color: #4f46e5;
+}
+
+.permission-row__body {
+    flex: 1;
+    min-width: 0;
+}
+
+.permission-row__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.permission-row__name {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #1e293b;
+}
+
+.permission-row__key {
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: #f1f5f9;
+    font-size: 0.66rem;
+    font-weight: 600;
+    color: #64748b;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.permission-row__description {
+    margin: 4px 0 0;
+    font-size: 0.76rem;
+    line-height: 1.45;
+    color: #94a3b8;
+}
+
+.permission-row__roles {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #475569;
+    white-space: nowrap;
+}
+
+.permission-row__actions {
+    display: flex;
+    gap: 2px;
+}
+
+.empty-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 20px 16px 12px;
+}
+
+@media (max-width: 720px) {
+    .toolbar__search,
+    .toolbar__filter {
+        width: 100%;
+    }
+
+    .toolbar__actions {
+        width: 100%;
+        margin-left: 0;
+    }
+
+    .toolbar__actions :deep(.el-button) {
+        flex: 1;
+        margin-left: 0;
+    }
+
+    .role-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .permission-row {
+        flex-wrap: wrap;
+    }
+
+    .permission-row__roles {
+        margin-left: 42px;
+    }
+
+    .permission-row__actions {
+        margin-left: auto;
+    }
+}
+</style>
