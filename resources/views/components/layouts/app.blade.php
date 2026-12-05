@@ -7,7 +7,7 @@
         [
             'label' => null,
             'items' => [
-                ['label' => 'Dashboard', 'route' => 'dashboard', 'match' => 'dashboard', 'icon' => 'home'],
+                ['label' => 'Panel', 'route' => 'dashboard', 'match' => 'dashboard', 'icon' => 'grid'],
             ],
         ],
         [
@@ -15,14 +15,26 @@
             'items' => [
                 ['label' => 'Usuarios', 'route' => 'users.index', 'match' => 'users.*', 'icon' => 'users'],
                 ['label' => 'Incidencias', 'route' => 'incidents.index', 'match' => 'incidents.*', 'icon' => 'incidents'],
-                ['label' => 'Horarios de personal', 'route' => 'schedules.index', 'match' => 'schedules.*', 'icon' => 'clock'],
-                ['label' => 'Días festivos', 'route' => 'holidays.index', 'match' => 'holidays.*', 'icon' => 'calendar'],
+                ['label' => 'Horarios de personal', 'route' => 'schedules.index', 'match' => 'schedules.*', 'icon' => 'calendar-clock'],
+                ['label' => 'Días festivos', 'route' => 'holidays.index', 'match' => 'holidays.*', 'icon' => 'flag'],
                 ['label' => 'Roles y permisos', 'route' => 'roles.index', 'match' => 'roles.*', 'icon' => 'shield'],
             ],
         ],
     ];
 
     $allNavigationItems = collect($navigation)->flatMap(fn (array $group) => $group['items']);
+
+    $currentItem = $allNavigationItems->first(fn (array $item) => request()->routeIs($item['match']));
+    $sectionLabel = $currentItem['label'] ?? 'Panel';
+    $pageLabel = filled($title) && $title !== $sectionLabel ? $title : null;
+
+    $breadcrumbs = collect([
+        $sectionLabel !== 'Panel' ? $sectionLabel : null,
+        $pageLabel,
+    ])->filter()->values();
+
+    $roleLabel = $user?->role?->name ?? 'Sin rol asignado';
+    $todayLabel = now()->locale('es')->translatedFormat('l j \d\e F');
 @endphp
 
 <!DOCTYPE html>
@@ -37,109 +49,205 @@
         @fonts
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
+
+        @stack('styles')
     </head>
     <body class="h-full font-sans text-slate-900 antialiased">
         <div class="flex min-h-screen">
             {{-- Sidebar --}}
-            <aside class="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-slate-950 lg:flex">
-                <div class="flex h-16 items-center gap-2.5 px-6">
-                    <span class="flex size-9 items-center justify-center rounded-lg bg-indigo-500 text-sm font-bold text-white">
+            <aside class="sticky top-0 hidden h-dvh w-[17.5rem] shrink-0 overflow-hidden border-r border-white/5 bg-slate-950 lg:flex lg:flex-col">
+                <div class="pointer-events-none absolute inset-x-0 -top-24 h-72 bg-gradient-to-b from-indigo-500/25 via-indigo-500/5 to-transparent blur-2xl"></div>
+                <div class="pointer-events-none absolute -bottom-32 -left-20 size-56 rounded-full bg-violet-600/20 blur-3xl"></div>
+
+                <a href="{{ route('dashboard') }}" class="relative flex shrink-0 items-center gap-3 px-5 pt-6 pb-6">
+                    <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-400 via-indigo-500 to-violet-600 text-base font-bold text-white shadow-lg shadow-indigo-950/60 ring-1 ring-inset ring-white/25">
                         {{ mb_substr(config('app.name', 'A'), 0, 1) }}
                     </span>
-                    <span class="text-base font-semibold tracking-tight text-white">
-                        {{ config('app.name', 'Laravel') }}
+                    <span class="min-w-0">
+                        <span class="block truncate text-[0.95rem] font-semibold tracking-tight text-white">
+                            {{ config('app.name', 'Laravel') }}
+                        </span>
+                        <span class="block truncate text-[0.6rem] font-semibold tracking-[0.2em] text-indigo-300/70 uppercase">
+                            {{ __('Control de personal') }}
+                        </span>
                     </span>
+                </a>
+
+                <div class="relative min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+                    <x-sidebar-nav :navigation="$navigation" />
                 </div>
 
-                <nav class="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-                    @foreach ($navigation as $group)
-                        <div>
-                            @if ($group['label'])
-                                <p class="px-3 pb-2 text-[0.65rem] font-semibold uppercase tracking-widest text-slate-500">
-                                    {{ __($group['label']) }}
-                                </p>
-                            @endif
-
-                            <div class="space-y-1">
-                                @foreach ($group['items'] as $item)
-                                    @php($active = request()->routeIs($item['match']))
-                                    <a
-                                        href="{{ route($item['route']) }}"
-                                        @class([
-                                            'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition',
-                                            'bg-indigo-500/15 text-white' => $active,
-                                            'text-slate-400 hover:bg-white/5 hover:text-white' => ! $active,
-                                        ])
-                                    >
-                                        <x-icon :name="$item['icon']" class="size-5" />
-                                        {{ __($item['label']) }}
-                                    </a>
-                                @endforeach
-                            </div>
-                        </div>
-                    @endforeach
-                </nav>
-
-                <div class="border-t border-white/10 p-4">
-                    <div class="rounded-lg bg-white/5 p-3">
-                        <p class="truncate text-sm font-medium text-white">{{ $user?->name }}</p>
-                        <p class="mt-0.5 truncate text-xs text-slate-400">{{ $user?->email }}</p>
-                    </div>
+                <div class="relative shrink-0 border-t border-white/5 p-3">
+                    <x-account-card :user="$user" :role="$roleLabel" />
                 </div>
             </aside>
 
             {{-- Main --}}
             <div class="flex min-w-0 flex-1 flex-col">
-                <header class="flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 sm:px-6 lg:px-8">
-                    <div class="flex items-center gap-3">
-                        <a href="{{ route('dashboard') }}" class="text-sm font-semibold text-slate-900 lg:hidden">
-                            {{ config('app.name', 'Laravel') }}
-                        </a>
-                        <div class="hidden lg:block">
-                            <p class="text-sm font-medium text-slate-500">{{ __('Panel administrativo') }}</p>
-                        </div>
-                    </div>
+                <header class="sticky top-0 z-30 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl">
+                    <div class="flex h-16 items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
+                        <button
+                            type="button"
+                            id="app-drawer-open"
+                            aria-controls="app-drawer"
+                            aria-expanded="false"
+                            class="-ml-1 flex size-10 shrink-0 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+                        >
+                            <x-icon name="menu" class="size-5" />
+                            <span class="sr-only">{{ __('Abrir menú') }}</span>
+                        </button>
 
-                    <div class="flex items-center gap-4">
-                        <div class="hidden text-right sm:block">
-                            <p class="text-sm font-medium text-slate-900">{{ $user?->name }}</p>
-                            <p class="text-xs text-slate-500">{{ $user?->email }}</p>
-                        </div>
-
-                        <form method="POST" action="{{ route('logout') }}">
-                            @csrf
-                            <button
-                                type="submit"
-                                class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-indigo-500/15"
+                        <nav aria-label="{{ __('Ruta actual') }}" class="flex min-w-0 items-center gap-2 text-sm">
+                            <a
+                                href="{{ route('dashboard') }}"
+                                @class([
+                                    'items-center gap-1.5 font-medium transition',
+                                    'hidden text-slate-400 hover:text-indigo-600 sm:flex' => $breadcrumbs->isNotEmpty(),
+                                    'flex text-slate-900' => $breadcrumbs->isEmpty(),
+                                ])
                             >
-                                <x-icon name="logout" class="size-4" />
-                                {{ __('Cerrar sesión') }}
-                            </button>
-                        </form>
+                                <x-icon name="grid" class="size-4" />
+                                {{ __('Panel') }}
+                            </a>
+
+                            @if ($breadcrumbs->isNotEmpty())
+                                <x-icon name="chevron-right" class="size-3.5 shrink-0 text-slate-300" />
+
+                                <span class="flex min-w-0 items-center gap-2">
+                                    @if ($currentItem)
+                                        <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                                            <x-icon :name="$currentItem['icon']" class="size-4" />
+                                        </span>
+                                    @endif
+
+                                    @foreach ($breadcrumbs as $crumb)
+                                        @if (! $loop->first)
+                                            <x-icon name="chevron-right" class="size-3.5 shrink-0 text-slate-300" />
+                                        @endif
+
+                                        <span @class([
+                                            'truncate',
+                                            'font-semibold text-slate-900' => $loop->first,
+                                            'text-slate-500' => ! $loop->first,
+                                        ])>{{ __($crumb) }}</span>
+                                    @endforeach
+                                </span>
+                            @endif
+                        </nav>
+
+                        <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+                            <span class="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-500 xl:inline-flex">
+                                <span class="size-1.5 rounded-full bg-emerald-500"></span>
+                                {{ $todayLabel }}
+                            </span>
+
+                            <a
+                                href="{{ route('incidents.index') }}"
+                                title="{{ __('Ir a incidencias') }}"
+                                class="flex size-9 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600"
+                            >
+                                <x-icon name="bell" class="size-5" />
+                                <span class="sr-only">{{ __('Incidencias') }}</span>
+                            </a>
+                        </div>
                     </div>
                 </header>
 
-                {{-- Mobile navigation --}}
-                <nav class="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-4 py-2 lg:hidden">
-                    @foreach ($allNavigationItems as $item)
-                        <a
-                            href="{{ route($item['route']) }}"
-                            @class([
-                                'flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition',
-                                'bg-indigo-600 text-white' => request()->routeIs($item['match']),
-                                'text-slate-600 hover:bg-slate-100' => ! request()->routeIs($item['match']),
-                            ])
-                        >
-                            <x-icon :name="$item['icon']" class="size-4" />
-                            {{ __($item['label']) }}
-                        </a>
-                    @endforeach
-                </nav>
+                <main class="relative flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+                    <div class="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-indigo-50/70 to-transparent"></div>
 
-                <main class="flex-1 px-4 py-8 sm:px-6 lg:px-8">
-                    {{ $slot }}
+                    <div class="relative">
+                        {{ $slot }}
+                    </div>
                 </main>
             </div>
         </div>
+
+        {{-- Mobile drawer --}}
+        <div
+            id="app-drawer"
+            class="fixed inset-0 z-50 hidden lg:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="{{ __('Menú de navegación') }}"
+        >
+            <div
+                data-drawer-overlay
+                class="absolute inset-0 bg-slate-950/60 opacity-0 backdrop-blur-sm transition-opacity duration-200"
+            ></div>
+
+            <div
+                data-drawer-panel
+                class="relative flex h-full w-[17.5rem] max-w-[85%] -translate-x-full flex-col bg-slate-950 shadow-2xl transition-transform duration-300 ease-out"
+            >
+                <div class="flex items-center justify-between gap-3 px-5 pt-5 pb-6">
+                    <a href="{{ route('dashboard') }}" class="flex min-w-0 items-center gap-3">
+                        <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-400 via-indigo-500 to-violet-600 text-base font-bold text-white ring-1 ring-inset ring-white/25">
+                            {{ mb_substr(config('app.name', 'A'), 0, 1) }}
+                        </span>
+                        <span class="min-w-0">
+                            <span class="block truncate text-[0.95rem] font-semibold text-white">{{ config('app.name', 'Laravel') }}</span>
+                            <span class="block truncate text-[0.6rem] font-semibold tracking-[0.2em] text-indigo-300/70 uppercase">{{ __('Control de personal') }}</span>
+                        </span>
+                    </a>
+
+                    <button
+                        type="button"
+                        data-drawer-close
+                        class="flex size-9 shrink-0 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
+                    >
+                        <x-icon name="x" class="size-5" />
+                        <span class="sr-only">{{ __('Cerrar menú') }}</span>
+                    </button>
+                </div>
+
+                <div class="flex-1 overflow-y-auto px-3 pb-4">
+                    <x-sidebar-nav :navigation="$navigation" />
+                </div>
+
+                <div class="border-t border-white/5 p-3">
+                    <x-account-card />
+                </div>
+            </div>
+        </div>
+
+        <script>
+            (() => {
+                const drawer = document.getElementById('app-drawer');
+                const trigger = document.getElementById('app-drawer-open');
+
+                if (!drawer || !trigger) {
+                    return;
+                }
+
+                const panel = drawer.querySelector('[data-drawer-panel]');
+                const overlay = drawer.querySelector('[data-drawer-overlay]');
+
+                const setOpen = (open) => {
+                    drawer.classList.toggle('hidden', !open);
+                    trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+                    document.documentElement.classList.toggle('overflow-hidden', open);
+
+                    requestAnimationFrame(() => {
+                        panel.classList.toggle('-translate-x-full', !open);
+                        overlay.classList.toggle('opacity-0', !open);
+                    });
+                };
+
+                trigger.addEventListener('click', () => setOpen(true));
+
+                drawer.querySelectorAll('[data-drawer-close], a').forEach((element) => {
+                    element.addEventListener('click', () => setOpen(false));
+                });
+
+                document.addEventListener('keydown', (event) => {
+                    if (event.key === 'Escape' && !drawer.classList.contains('hidden')) {
+                        setOpen(false);
+                    }
+                });
+            })();
+        </script>
+
+        @stack('scripts')
     </body>
 </html>

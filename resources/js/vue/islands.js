@@ -5,9 +5,19 @@ import es from 'element-plus/es/locale/lang/es';
 import 'element-plus/dist/index.css';
 
 import ModulePlaceholder from './ModulePlaceholder.vue';
+import HolidaysModule from './holidays/HolidaysModule.vue';
+import IncidentsModule from './incidents/IncidentsModule.vue';
+import RolesModule from './roles/RolesModule.vue';
+import SchedulesModule from './schedules/SchedulesModule.vue';
+import UsersModule from './users/UsersModule.vue';
 
 const components = {
     'module-placeholder': ModulePlaceholder,
+    'holidays-module': HolidaysModule,
+    'incidents-module': IncidentsModule,
+    'roles-module': RolesModule,
+    'schedules-module': SchedulesModule,
+    'users-module': UsersModule,
 };
 
 /**

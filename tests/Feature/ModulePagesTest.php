@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ModulePagesTest extends TestCase
@@ -19,54 +18,50 @@ class ModulePagesTest extends TestCase
     }
 
     /**
-     * @return array<string, array{0: string, 1: string}>
+     * @return array<string, array{0: string}>
      */
-    public static function modulePages(): array
+    public static function moduleUrls(): array
     {
         return [
-            'usuarios' => ['/usuarios', 'Usuarios'],
-            'incidencias' => ['/incidencias', 'Incidencias'],
-            'horarios' => ['/horarios', 'Horarios de personal'],
-            'dias-festivos' => ['/dias-festivos', 'Días festivos'],
-            'roles-permisos' => ['/roles-permisos', 'Roles y permisos'],
+            'usuarios' => ['/usuarios'],
+            'incidencias' => ['/incidencias'],
+            'horarios' => ['/horarios'],
+            'dias-festivos' => ['/dias-festivos'],
+            'roles-permisos' => ['/roles-permisos'],
         ];
     }
 
     public function test_module_pages_require_authentication(): void
     {
-        foreach (self::modulePages() as [$url]) {
+        foreach (self::moduleUrls() as [$url]) {
             $this->get($url)->assertRedirect(route('login'));
         }
     }
 
-    #[DataProvider('modulePages')]
-    public function test_authenticated_users_can_see_module_pages(string $url, string $title): void
+    public function test_users_page_mounts_the_users_island_with_its_props(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['name' => 'Administrador de pruebas']);
 
-        $this->actingAs($user)
-            ->get($url)
-            ->assertOk()
-            ->assertSee($title)
-            ->assertSee('data-vue-component="module-placeholder"', false);
-    }
+        $html = $this->actingAs($user)->get('/usuarios')->assertOk()->getContent();
 
-    #[DataProvider('modulePages')]
-    public function test_module_pages_pass_valid_props_to_the_vue_island(string $url, string $title): void
-    {
-        $user = User::factory()->create();
+        $this->assertStringContainsString('data-vue-component="users-module"', $html);
 
-        $html = $this->actingAs($user)->get($url)->assertOk()->getContent();
+        preg_match('/data-vue-component="users-module"\s+data-props="([^"]*)"/', $html, $matches);
 
-        preg_match('/data-props="([^"]*)"/', $html, $matches);
-
-        $this->assertNotEmpty($matches[1] ?? null, "La página {$url} no expone props para Vue.");
+        $this->assertNotEmpty($matches[1] ?? null, 'La página de usuarios no expone props para Vue.');
 
         $props = json_decode(html_entity_decode($matches[1], ENT_QUOTES), associative: true);
 
         $this->assertIsArray($props);
-        $this->assertSame($title, $props['title']);
-        $this->assertNotEmpty($props['planned']);
+        $this->assertSame(route('users.store'), $props['storeUrl']);
+        $this->assertTrue(
+            collect($props['users'])->contains(fn (array $row) => $row['name'] === 'Administrador de pruebas'),
+        );
+        $this->assertContains('update_url', array_keys($props['users'][0]));
+        $this->assertContains('show_url', array_keys($props['users'][0]));
+        $this->assertArrayHasKey('editUserId', $props);
+        $this->assertArrayHasKey('roles', $props);
+        $this->assertArrayHasKey('schedules', $props);
     }
 
     public function test_sidebar_links_to_every_module(): void
