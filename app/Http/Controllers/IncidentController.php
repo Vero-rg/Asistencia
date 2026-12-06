@@ -10,6 +10,8 @@ use App\Models\Incident;
 use App\Models\IncidentComment;
 use App\Models\PayrollPeriod;
 use App\Models\PayrollSetting;
+use App\Models\Schedule;
+use App\Models\ScheduleDay;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
@@ -25,30 +27,41 @@ class IncidentController extends Controller
     protected const PERIODS_AFTER = 3;
 
     /**
-     * Display the incidents module.
+     * Display the payroll periods list (entry point of the module).
      */
     public function index(Request $request): View
     {
-        $settings = PayrollSetting::current();
-
         return view('incidents.index', [
-            'vueProps' => [
-                ...$this->moduleData($settings, $request->string('periodo')->toString()),
-                'users' => User::query()
-                    ->orderBy('name')
-                    ->get(['id', 'name', 'employee_number', 'photo_path', 'position', 'status'])
-                    ->map(fn (User $user) => $this->presentUser($user))
-                    ->values()
-                    ->all(),
-                'storeUrl' => route('incidents.store'),
-                'settingsUrl' => route('incidents.settings.update'),
-                'attendanceStoreUrl' => route('incidents.attendance.store'),
-            ],
+            'vueProps' => $this->periodsPayload(PayrollSetting::current()),
         ]);
     }
 
     /**
-     * Update the payroll frequency used to build the periods.
+     * Display the attendance grid of a single payroll period.
+     */
+    public function showPeriod(string $start, string $end): View
+    {
+        $settings = PayrollSetting::current();
+
+        return view('incidents.period', [
+            'vueProps' => $this->periodData($settings, PayrollPeriod::fromDates($start, $end, $settings->frequency)),
+        ]);
+    }
+
+    /**
+     * Reload a period grid without a page reload.
+     */
+    public function refreshPeriod(string $start, string $end): JsonResponse
+    {
+        $settings = PayrollSetting::current();
+
+        return response()->json(
+            $this->periodData($settings, PayrollPeriod::fromDates($start, $end, $settings->frequency)),
+        );
+    }
+
+    /**
+     * Update the payroll frequency and payment week day.
      */
     public function updateSettings(PayrollSettingRequest $request): JsonResponse
     {
@@ -56,9 +69,189 @@ class IncidentController extends Controller
         $settings->update($request->validated());
 
         return response()->json([
-            'message' => 'Los periodos de nómina se actualizaron correctamente.',
-            ...$this->moduleData($settings),
+            'message' => 'La configuración de nómina se actualizó correctamente.',
+            ...$this->periodsPayload($settings),
         ]);
+    }
+
+    /**
+     * Settings plus the periods around today with their payment date and status.
+     *
+     * @return array<string, mixed>
+     */
+    protected function periodsPayload(PayrollSetting $settings): array
+    {
+        $today = CarbonImmutable::today();
+        $periods = PayrollPeriod::sequence($settings, $today, self::PERIODS_BEFORE, self::PERIODS_AFTER);
+        $totals = $this->periodTotals($periods);
+        $current = PayrollPeriod::forDate($settings, $today);
+
+        return [
+            'periods' => $periods
+                ->map(function (PayrollPeriod $period) use ($settings, $totals): array {
+                    $row = $period->toArray($settings);
+
+                    return [
+                        ...$row,
+                        'attendance_count' => $totals[$period->key()]['attendance'] ?? 0,
+                        'incidents_count' => $totals[$period->key()]['incidents'] ?? 0,
+                        'url' => route('incidents.period', [
+                            'start' => $period->start->toDateString(),
+                            'end' => $period->end->toDateString(),
+                        ]),
+                    ];
+                })
+                ->values()
+                ->all(),
+            'settings' => $this->presentSettings($settings),
+            'currentPeriodKey' => $current->key(),
+            'today' => $today->toDateString(),
+            'settingsUrl' => route('incidents.settings.update'),
+            'indexUrl' => route('incidents.index'),
+        ];
+    }
+
+    /**
+     * Attendance and incident totals per period key.
+     *
+     * @param  Collection<int, PayrollPeriod>  $periods
+     * @return array<string, array{attendance: int, incidents: int}>
+     */
+    protected function periodTotals(Collection $periods): array
+    {
+        $from = $periods->first()->start->toDateString();
+        $to = $periods->last()->end->toDateString();
+
+        $attendance = AttendanceRecord::query()
+            ->whereBetween('date', [$from, $to])
+            ->pluck('date')
+            ->countBy(fn ($date) => CarbonImmutable::parse((string) $date)->toDateString());
+
+        $incidents = Incident::query()
+            ->whereBetween('occurred_on', [$from, $to])
+            ->pluck('occurred_on')
+            ->countBy(fn ($date) => CarbonImmutable::parse((string) $date)->toDateString());
+
+        $totals = [];
+
+        foreach ($periods as $period) {
+            $attendanceCount = 0;
+            $incidentCount = 0;
+
+            foreach ($period->eachDay() as $day) {
+                $date = $day->toDateString();
+                $attendanceCount += $attendance[$date] ?? 0;
+                $incidentCount += $incidents[$date] ?? 0;
+            }
+
+            $totals[$period->key()] = [
+                'attendance' => $attendanceCount,
+                'incidents' => $incidentCount,
+            ];
+        }
+
+        return $totals;
+    }
+
+    /**
+     * Everything the period grid island needs.
+     *
+     * @return array<string, mixed>
+     */
+    protected function periodData(PayrollSetting $settings, PayrollPeriod $period): array
+    {
+        $from = $period->start->toDateString();
+        $to = $period->end->toDateString();
+
+        $users = User::query()
+            ->with(['schedule.days', 'role'])
+            ->orderBy('name')
+            ->get();
+
+        $attendance = AttendanceRecord::query()
+            ->with(['user.schedule.days'])
+            ->whereBetween('date', [$from, $to])
+            ->orderBy('date')
+            ->get()
+            ->map(fn (AttendanceRecord $record) => $this->presentAttendance($record))
+            ->values()
+            ->all();
+
+        $incidents = Incident::query()
+            ->with(['user', 'comments.user'])
+            ->whereBetween('occurred_on', [$from, $to])
+            ->orderBy('occurred_on')
+            ->get();
+
+        return [
+            'period' => $period->toArray($settings),
+            'settings' => $this->presentSettings($settings),
+            'days' => $period->eachDay()
+                ->map(fn (CarbonImmutable $day) => [
+                    'date' => $day->toDateString(),
+                    'date_label' => $day->format('d/m'),
+                    'day_number' => $day->format('d'),
+                    'weekday_label' => ucfirst($day->locale('es')->dayName),
+                    'weekday_short' => ucfirst($day->locale('es')->minDayName),
+                    'iso_weekday' => $day->isoWeekday(),
+                    'is_today' => $day->isToday(),
+                    'is_future' => $day->greaterThan(CarbonImmutable::today()),
+                ])
+                ->values()
+                ->all(),
+            'users' => $users
+                ->map(fn (User $user) => $this->presentUserWithSchedule($user))
+                ->values()
+                ->all(),
+            'attendance' => $attendance,
+            'incidents' => $incidents
+                ->map(fn (Incident $incident) => $this->presentIncident($incident))
+                ->values()
+                ->all(),
+            'incidentTypes' => $this->options(Incident::types()),
+            'incidentStatuses' => $this->options(Incident::statuses()),
+            'attendanceStatuses' => $this->options(AttendanceRecord::statuses()),
+            'summary' => $this->periodSummary($attendance, $incidents),
+            'urls' => [
+                'index' => route('incidents.index'),
+                'refresh' => route('incidents.period.refresh', ['start' => $from, 'end' => $to]),
+                'incidentStore' => route('incidents.store'),
+                'attendanceStore' => route('incidents.attendance.store'),
+            ],
+        ];
+    }
+
+    /**
+     * Period totals used by the summary chips.
+     *
+     * @param  array<int, array<string, mixed>>  $attendance
+     * @param  Collection<int, Incident>  $incidents
+     * @return array<string, mixed>
+     */
+    protected function periodSummary(array $attendance, Collection $incidents): array
+    {
+        $worked = array_sum(array_map(fn (array $row) => (int) ($row['worked_minutes'] ?? 0), $attendance));
+        $overtime = array_sum(array_map(fn (array $row) => (int) ($row['overtime_minutes'] ?? 0), $attendance));
+        $lateMinutes = $incidents->where('type', Incident::TYPE_RETARDO)->sum(fn (Incident $incident) => (int) $incident->minutes);
+
+        $employees = collect($attendance)->pluck('user_id')
+            ->merge($incidents->pluck('user_id'))
+            ->unique()
+            ->count();
+
+        return [
+            'employees' => $employees,
+            'attendance_count' => count($attendance),
+            'incidents_count' => $incidents->count(),
+            'pending_count' => $incidents->where('status', Incident::STATUS_PENDING)->count(),
+            'retardos_count' => $incidents->where('type', Incident::TYPE_RETARDO)->count(),
+            'late_minutes' => $lateMinutes,
+            'late_label' => Schedule::formatMinutes($lateMinutes),
+            'worked_minutes' => $worked,
+            'worked_label' => Schedule::formatMinutes($worked),
+            'overtime_minutes' => $overtime,
+            'overtime_label' => Schedule::formatMinutes($overtime),
+        ];
     }
 
     /**
@@ -207,45 +400,22 @@ class IncidentController extends Controller
      *
      * @return array<string, mixed>
      */
-    protected function moduleData(PayrollSetting $settings, ?string $periodKey = null): array
+    protected function presentUserWithSchedule(User $user): array
     {
-        $today = CarbonImmutable::today();
-        $currentPeriod = PayrollPeriod::forDate($settings, $today);
-        $periods = PayrollPeriod::sequence($settings, $today, self::PERIODS_BEFORE, self::PERIODS_AFTER);
+        $days = $user->schedule?->days ?? collect();
 
-        $periodList = $periods->map(fn (PayrollPeriod $period) => $period->toArray())->values()->all();
-        $selectedKey = collect($periodList)->pluck('key')->contains($periodKey)
-            ? $periodKey
-            : $currentPeriod->key();
-
-        $windowStart = $periods->first()->start->toDateString();
-        $windowEnd = $periods->last()->end->toDateString();
-
-        $incidents = Incident::query()
-            ->with(['user', 'comments.user'])
-            ->whereBetween('occurred_on', [$windowStart, $windowEnd])
-            ->orderByDesc('occurred_on')
-            ->orderByDesc('id')
-            ->get();
-
-        $attendance = AttendanceRecord::query()
-            ->with('user')
-            ->whereBetween('date', [$windowStart, $windowEnd])
-            ->orderByDesc('date')
-            ->orderBy('id')
-            ->get();
-
-        return [
-            'settings' => $this->presentSettings($settings),
-            'periods' => $periodList,
-            'selectedPeriodKey' => $selectedKey,
-            'currentPeriodKey' => $currentPeriod->key(),
-            'incidents' => $incidents->map(fn (Incident $incident) => $this->presentIncident($incident))->values()->all(),
-            'attendance' => $attendance->map(fn (AttendanceRecord $record) => $this->presentAttendance($record))->values()->all(),
-            'incidentTypes' => $this->options(Incident::types()),
-            'incidentStatuses' => $this->options(Incident::statuses()),
-            'attendanceStatuses' => $this->options(AttendanceRecord::statuses()),
-        ];
+        return array_merge($this->presentUser($user), [
+            'schedule_name' => $user->schedule?->name,
+            'schedule_range' => $user->schedule?->timeRangeLabel(),
+            'role_name' => $user->role?->name,
+            'is_active' => $user->isActive(),
+            'has_schedule' => $user->schedule !== null,
+            'working_days' => $days
+                ->filter(fn (ScheduleDay $day) => $day->is_working_day)
+                ->pluck('day_of_week')
+                ->values()
+                ->all(),
+        ]);
     }
 
     /**
@@ -294,6 +464,9 @@ class IncidentController extends Controller
             'frequency_label' => $settings->frequencyLabel(),
             'anchor_date' => $settings->anchor_date->toDateString(),
             'anchor_label' => $settings->anchor_date->format('d/m/Y'),
+            'payment_weekday' => (int) $settings->payment_weekday,
+            'payment_weekday_label' => $settings->paymentWeekdayLabel(),
+            'payment_weekdays' => PayrollSetting::weekdayOptions(),
             'frequencies' => [
                 [
                     'value' => PayrollSetting::FREQUENCY_WEEKLY,
@@ -402,12 +575,71 @@ class IncidentController extends Controller
             'date_label' => $record->date->format('d/m/Y'),
             'weekday_label' => ucfirst($record->date->locale('es')->dayName),
             'check_in' => $record->checkInLabel(),
+            'meal_out' => $record->mealOutLabel(),
+            'meal_in' => $record->mealInLabel(),
             'check_out' => $record->checkOutLabel(),
+            ...$this->attendanceMetrics($record),
             'status' => $record->status,
             'status_label' => $record->statusLabel(),
             'notes' => $record->notes,
             'update_url' => route('incidents.attendance.update', $record),
             'delete_url' => route('incidents.attendance.destroy', $record),
         ];
+    }
+
+    /**
+     * Worked, meal and overtime minutes for an attendance record.
+     *
+     * @return array<string, mixed>
+     */
+    protected function attendanceMetrics(AttendanceRecord $record): array
+    {
+        $day = $record->user->schedule?->days->firstWhere('day_of_week', $record->date->isoWeekday());
+        $scheduled = $day?->is_working_day ? $day->durationMinutes() : 0;
+
+        $meal = $this->minutesBetween($record->meal_out, $record->meal_in);
+        $span = $this->minutesBetween($record->check_in, $record->check_out);
+        $worked = $span === null ? null : max(0, $span - ($meal ?? 0));
+        $overtime = ($worked !== null && $scheduled > 0) ? max(0, $worked - $scheduled) : 0;
+
+        return [
+            'meal_minutes' => $meal,
+            'meal_label' => $meal !== null ? Schedule::formatMinutes($meal) : null,
+            'scheduled_minutes' => $scheduled,
+            'scheduled_label' => $scheduled > 0 ? Schedule::formatMinutes($scheduled) : null,
+            'worked_minutes' => $worked,
+            'worked_label' => $worked !== null ? Schedule::formatMinutes($worked) : null,
+            'overtime_minutes' => $overtime,
+            'overtime_label' => $overtime > 0 ? Schedule::formatMinutes($overtime) : null,
+            'has_overtime' => $overtime > 0,
+            'is_open' => filled($record->check_in) && blank($record->check_out),
+        ];
+    }
+
+    /**
+     * Minutes between two stored times, handling overnight ranges.
+     */
+    protected function minutesBetween(?string $start, ?string $end): ?int
+    {
+        if (blank($start) || blank($end)) {
+            return null;
+        }
+
+        $from = CarbonImmutable::createFromFormat('H:i:s', $this->normalizeTime($start));
+        $to = CarbonImmutable::createFromFormat('H:i:s', $this->normalizeTime($end));
+
+        if ($to->lessThan($from)) {
+            $to = $to->addDay();
+        }
+
+        return (int) $from->diffInMinutes($to);
+    }
+
+    /**
+     * Normalize a stored time value to HH:MM:SS.
+     */
+    protected function normalizeTime(string $time): string
+    {
+        return strlen($time) === 5 ? $time.':00' : substr($time, 0, 8);
     }
 }

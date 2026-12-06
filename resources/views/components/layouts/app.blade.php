@@ -111,7 +111,7 @@
                             </a>
 
                             @if ($breadcrumbs->isNotEmpty())
-                                <x-icon name="chevron-right" class="size-3.5 shrink-0 text-slate-300" />
+                                <x-icon name="chevron-right" class="hidden size-3.5 shrink-0 text-slate-300 sm:block" />
 
                                 <span class="flex min-w-0 items-center gap-2">
                                     @if ($currentItem)
@@ -136,6 +136,14 @@
                         </nav>
 
                         <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+                            <div
+                                data-vue-component="attendance-clock"
+                                data-props="{{ json_encode([
+                                    'stateUrl' => route('attendance.clock.show'),
+                                    'storeUrl' => route('attendance.clock.store'),
+                                ], JSON_UNESCAPED_UNICODE) }}"
+                            ></div>
+
                             <span class="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-500 xl:inline-flex">
                                 <span class="size-1.5 rounded-full bg-emerald-500"></span>
                                 {{ $todayLabel }}
@@ -144,7 +152,7 @@
                             <a
                                 href="{{ route('incidents.index') }}"
                                 title="{{ __('Ir a incidencias') }}"
-                                class="flex size-9 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600"
+                                class="hidden size-9 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600 sm:flex"
                             >
                                 <x-icon name="bell" class="size-5" />
                                 <span class="sr-only">{{ __('Incidencias') }}</span>

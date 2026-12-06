@@ -699,6 +699,7 @@ async function confirmDeletePermission(permission) {
 
 .toolbar__actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-left: auto;
 }
@@ -1011,7 +1012,8 @@ async function confirmDeletePermission(permission) {
     }
 
     .toolbar__actions :deep(.el-button) {
-        flex: 1;
+        flex: 1 1 100%;
+        min-width: 0;
         margin-left: 0;
     }
 

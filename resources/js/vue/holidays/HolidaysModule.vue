@@ -740,7 +740,8 @@ async function confirmDelete(holiday) {
     }
 
     .holidays-toolbar__actions :deep(.el-button) {
-        flex: 1;
+        flex: 1 1 100%;
+        min-width: 0;
         margin-left: 0;
     }
 

@@ -1,16 +1,19 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
+    CaretBottom,
+    CaretTop,
     CircleCheck,
     Clock,
     CopyDocument,
     Delete,
     EditPen,
     Key,
+    MoreFilled,
     Plus,
-    Refresh,
     Search,
+    Sort,
     UserFilled,
     View,
 } from '@element-plus/icons-vue';
@@ -45,6 +48,11 @@ const rows = ref([...props.users]);
 const search = ref('');
 const statusFilter = ref('');
 const roleFilter = ref('');
+const page = ref(1);
+const pageSize = ref(10);
+const listRef = ref(null);
+const sortKey = ref('name');
+const sortDirection = ref('asc');
 const formVisible = ref(false);
 const editingUser = ref(null);
 const deletingId = ref(null);
@@ -77,6 +85,134 @@ const filteredUsers = computed(() => {
             .some((value) => String(value).toLowerCase().includes(term));
     });
 });
+
+const sortColumns = [
+    { key: 'name', label: 'Empleado', align: 'start' },
+    { key: 'schedule', label: 'Horario', align: 'start' },
+    { key: 'role', label: 'Rol', align: 'start' },
+    { key: 'status', label: 'Estatus', align: 'start' },
+];
+
+const sortOptions = [
+    { value: 'name', label: 'Nombre' },
+    { value: 'schedule', label: 'Horario' },
+    { value: 'role', label: 'Rol' },
+    { value: 'status', label: 'Estatus' },
+];
+
+/**
+ * Comparable value for each sortable column. Empty values always sort last.
+ */
+function sortValue(user, key) {
+    switch (key) {
+        case 'schedule':
+            return user.schedule_name ?? '';
+        case 'role':
+            return user.role_name ?? '';
+        case 'status':
+            return user.status_label ?? '';
+        default:
+            return user.name ?? '';
+    }
+}
+
+const sortedUsers = computed(() => {
+    const direction = sortDirection.value === 'asc' ? 1 : -1;
+
+    return [...filteredUsers.value].sort((first, second) => {
+        const a = sortValue(first, sortKey.value);
+        const b = sortValue(second, sortKey.value);
+
+        if (a === '' && b === '') {
+            return 0;
+        }
+
+        if (a === '') {
+            return 1;
+        }
+
+        if (b === '') {
+            return -1;
+        }
+
+        return a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true }) * direction;
+    });
+});
+
+function toggleSort(key) {
+    if (sortKey.value === key) {
+        sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc';
+
+        return;
+    }
+
+    sortKey.value = key;
+    sortDirection.value = 'asc';
+}
+
+function ariaSort(key) {
+    if (sortKey.value !== key) {
+        return 'none';
+    }
+
+    return sortDirection.value === 'asc' ? 'ascending' : 'descending';
+}
+
+const paginatedUsers = computed(() => {
+    const start = (page.value - 1) * pageSize.value;
+
+    return sortedUsers.value.slice(start, start + pageSize.value);
+});
+
+const rangeStart = computed(() =>
+    filteredUsers.value.length === 0 ? 0 : (page.value - 1) * pageSize.value + 1,
+);
+
+const rangeEnd = computed(() => Math.min(page.value * pageSize.value, filteredUsers.value.length));
+
+const footerLabel = computed(() => {
+    const total = filteredUsers.value.length;
+    const noun = total === 1 ? 'usuario' : 'usuarios';
+
+    if (total === 0) {
+        return 'Sin usuarios para mostrar.';
+    }
+
+    const range = `${rangeStart.value}–${rangeEnd.value} de ${total} ${noun}`;
+
+    return total === rows.value.length ? `Mostrando ${range}.` : `Mostrando ${range} (filtrados de ${rows.value.length}).`;
+});
+
+watch([search, statusFilter, roleFilter], () => {
+    page.value = 1;
+});
+
+watch([sortKey, sortDirection], () => {
+    page.value = 1;
+});
+
+watch(pageSize, () => {
+    page.value = 1;
+});
+
+watch(page, (current, previous) => {
+    if (current === previous) {
+        return;
+    }
+
+    listRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+watch(
+    () => filteredUsers.value.length,
+    (total) => {
+        const lastPage = Math.max(1, Math.ceil(total / pageSize.value));
+
+        if (page.value > lastPage) {
+            page.value = lastPage;
+        }
+    },
+);
 
 const stats = computed(() => [
     {
@@ -121,10 +257,27 @@ function openEdit(user) {
     formVisible.value = true;
 }
 
-function resetFilters() {
-    search.value = '';
-    statusFilter.value = '';
-    roleFilter.value = '';
+/**
+ * Open the read-only sheet for a user (row click or the "Ver ficha" action).
+ */
+function openDetail(user) {
+    window.location.href = user.show_url;
+}
+
+function handleRowAction(command, user) {
+    if (command === 'view') {
+        openDetail(user);
+        return;
+    }
+
+    if (command === 'edit') {
+        openEdit(user);
+        return;
+    }
+
+    if (command === 'delete') {
+        confirmDelete(user);
+    }
 }
 
 /**
@@ -249,17 +402,67 @@ async function copyPassword() {
                 </el-select>
 
                 <div class="toolbar__actions">
-                    <el-button :icon="Refresh" @click="resetFilters">Limpiar</el-button>
                     <el-button type="primary" :icon="Plus" @click="openCreate">Nuevo usuario</el-button>
                 </div>
             </div>
 
-            <div v-if="filteredUsers.length" class="employee-list">
+            <div class="sort-bar">
+                <el-select v-model="sortKey" class="sort-bar__select" aria-label="Ordenar por">
+                    <el-option
+                        v-for="option in sortOptions"
+                        :key="option.value"
+                        :label="option.label"
+                        :value="option.value"
+                    />
+                </el-select>
+
+                <el-button
+                    class="sort-bar__direction"
+                    :icon="sortDirection === 'asc' ? CaretTop : CaretBottom"
+                    @click="sortDirection = sortDirection === 'asc' ? 'desc' : 'asc'"
+                >
+                    {{ sortDirection === 'asc' ? 'Ascendente' : 'Descendente' }}
+                </el-button>
+            </div>
+
+            <div class="employee-header" role="row">
+                <div
+                    v-for="column in sortColumns"
+                    :key="column.key"
+                    role="columnheader"
+                    :aria-sort="ariaSort(column.key)"
+                    class="employee-header__cell"
+                >
+                    <button
+                        type="button"
+                        class="sort-button"
+                        :class="{ 'is-sorted': sortKey === column.key }"
+                        @click="toggleSort(column.key)"
+                    >
+                        {{ column.label }}
+                        <el-icon :size="12" class="sort-button__icon">
+                            <CaretTop v-if="sortKey === column.key && sortDirection === 'asc'" />
+                            <CaretBottom v-else-if="sortKey === column.key" />
+                            <Sort v-else />
+                        </el-icon>
+                    </button>
+                </div>
+
+                <div class="employee-header__cell" aria-hidden="true"></div>
+            </div>
+
+            <div v-if="filteredUsers.length" ref="listRef" class="employee-list">
                 <article
-                    v-for="user in filteredUsers"
+                    v-for="user in paginatedUsers"
                     :key="user.id"
                     class="employee-row"
                     :class="{ 'employee-row--inactive': user.status !== 'active' }"
+                    role="link"
+                    tabindex="0"
+                    :aria-label="`Ver ficha de ${user.name}`"
+                    @click="openDetail(user)"
+                    @keydown.enter.prevent="openDetail(user)"
+                    @keydown.space.prevent="openDetail(user)"
                 >
                     <div class="employee-row__identity">
                         <el-avatar :size="48" :src="user.photo_url" class="employee-avatar">
@@ -310,28 +513,41 @@ async function copyPassword() {
                         </p>
                     </div>
 
-                    <div class="employee-row__actions">
-                        <el-tooltip content="Ver ficha" placement="top">
-                            <el-button link type="primary" :icon="View" tag="a" :href="user.show_url" />
-                        </el-tooltip>
-                        <el-tooltip content="Editar" placement="top">
-                            <el-button link type="primary" :icon="EditPen" @click="openEdit(user)" />
-                        </el-tooltip>
-                        <el-tooltip
-                            :content="user.is_self ? 'No puedes eliminar tu propia cuenta' : 'Eliminar'"
-                            placement="top"
+                    <div class="employee-row__actions" @click.stop @keydown.stop>
+                        <el-dropdown
+                            trigger="click"
+                            placement="bottom-end"
+                            :teleported="true"
+                            @command="(command) => handleRowAction(command, user)"
                         >
-                            <span>
-                                <el-button
-                                    link
-                                    type="danger"
-                                    :icon="Delete"
-                                    :disabled="user.is_self"
-                                    :loading="deletingId === user.id"
-                                    @click="confirmDelete(user)"
-                                />
-                            </span>
-                        </el-tooltip>
+                            <button
+                                type="button"
+                                class="row-menu-trigger"
+                                :aria-label="`Acciones para ${user.name}`"
+                                :disabled="deletingId === user.id"
+                            >
+                                <el-icon :size="18"><MoreFilled /></el-icon>
+                            </button>
+
+                            <template #dropdown>
+                                <el-dropdown-menu>
+                                    <el-dropdown-item command="view" :icon="View">
+                                        Ver ficha
+                                    </el-dropdown-item>
+                                    <el-dropdown-item command="edit" :icon="EditPen">
+                                        Editar
+                                    </el-dropdown-item>
+                                    <el-dropdown-item
+                                        command="delete"
+                                        :icon="Delete"
+                                        divided
+                                        :disabled="user.is_self"
+                                    >
+                                        {{ user.is_self ? 'No puedes eliminarte' : 'Eliminar' }}
+                                    </el-dropdown-item>
+                                </el-dropdown-menu>
+                            </template>
+                        </el-dropdown>
                     </div>
                 </article>
             </div>
@@ -345,14 +561,21 @@ async function copyPassword() {
                             : 'Todavía no hay usuarios registrados. Crea el primero con «Nuevo usuario».'
                     "
                 />
-                <el-button v-if="hasFilters" :icon="Refresh" @click="resetFilters">
-                    Limpiar filtros
-                </el-button>
             </div>
 
-            <p class="table-footer">
-                Mostrando {{ filteredUsers.length }} de {{ rows.length }} usuario(s).
-            </p>
+            <div class="table-footer">
+                <p class="table-footer__count">{{ footerLabel }}</p>
+
+                <el-pagination
+                    v-if="filteredUsers.length"
+                    v-model:current-page="page"
+                    v-model:page-size="pageSize"
+                    :page-sizes="[5, 10, 25, 50]"
+                    :total="filteredUsers.length"
+                    layout="sizes, prev, pager, next"
+                    background
+                />
+            </div>
         </section>
 
         <UserFormDialog
@@ -496,6 +719,67 @@ async function copyPassword() {
     margin-left: auto;
 }
 
+/* Ordenamiento */
+.sort-bar {
+    display: none;
+    gap: 8px;
+}
+
+.sort-bar__select {
+    flex: 1;
+    min-width: 0;
+}
+
+.employee-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr) minmax(0, 1.15fr) 128px auto;
+    align-items: center;
+    gap: 16px;
+    padding: 0 14px;
+}
+
+.employee-header__cell {
+    min-width: 0;
+}
+
+.sort-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #94a3b8;
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.sort-button:hover {
+    color: #4338ca;
+}
+
+.sort-button:focus-visible {
+    outline: none;
+    border-radius: 4px;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+}
+
+.sort-button.is-sorted {
+    color: #4338ca;
+}
+
+.sort-button__icon {
+    color: #cbd5e1;
+}
+
+.sort-button.is-sorted .sort-button__icon {
+    color: #6366f1;
+}
+
 /* Lista de empleados */
 .employee-list {
     display: flex;
@@ -512,7 +796,14 @@ async function copyPassword() {
     border: 1px solid #eef2f7;
     border-radius: 14px;
     background: #fcfdff;
+    cursor: pointer;
     transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.employee-row:focus-visible {
+    outline: none;
+    border-color: #a5b4fc;
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.14);
 }
 
 .employee-row:hover {
@@ -630,6 +921,32 @@ async function copyPassword() {
     justify-content: flex-end;
 }
 
+.row-menu-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: #64748b;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.row-menu-trigger:hover {
+    border-color: #e2e8f0;
+    background: #fff;
+    color: #4338ca;
+}
+
+.row-menu-trigger:focus-visible {
+    outline: none;
+    border-color: #a5b4fc;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
+}
+
 .empty-panel {
     display: flex;
     flex-direction: column;
@@ -639,6 +956,15 @@ async function copyPassword() {
 }
 
 .table-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 4px;
+}
+
+.table-footer__count {
     margin: 0;
     font-size: 0.76rem;
     color: #94a3b8;
@@ -656,6 +982,14 @@ async function copyPassword() {
 }
 
 @media (max-width: 1100px) {
+    .employee-header {
+        display: none;
+    }
+
+    .sort-bar {
+        display: flex;
+    }
+
     .employee-row {
         grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto;
     }
@@ -718,6 +1052,15 @@ async function copyPassword() {
         width: 100%;
     }
 
+    .sort-bar {
+        flex-wrap: wrap;
+    }
+
+    .sort-bar__select,
+    .sort-bar__direction {
+        width: 100%;
+    }
+
     .toolbar__actions {
         width: 100%;
         margin-left: 0;
@@ -726,6 +1069,20 @@ async function copyPassword() {
     .toolbar__actions :deep(.el-button) {
         flex: 1;
         margin-left: 0;
+    }
+
+    .table-footer {
+        justify-content: center;
+    }
+
+    .table-footer__count {
+        text-align: center;
+    }
+
+    .table-footer :deep(.el-pagination) {
+        flex-wrap: wrap;
+        justify-content: center;
+        row-gap: 6px;
     }
 
     .panel {

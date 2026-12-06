@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'date', 'check_in', 'check_out', 'status', 'notes'])]
+#[Fillable(['user_id', 'date', 'check_in', 'meal_out', 'meal_in', 'check_out', 'status', 'notes'])]
 class AttendanceRecord extends Model
 {
     public const STATUS_PRESENT = 'present';
@@ -71,6 +71,22 @@ class AttendanceRecord extends Model
     public function checkInLabel(): ?string
     {
         return $this->timeLabel($this->check_in);
+    }
+
+    /**
+     * Meal break start time normalized to HH:MM.
+     */
+    public function mealOutLabel(): ?string
+    {
+        return $this->timeLabel($this->meal_out);
+    }
+
+    /**
+     * Meal break end time normalized to HH:MM.
+     */
+    public function mealInLabel(): ?string
+    {
+        return $this->timeLabel($this->meal_in);
     }
 
     /**

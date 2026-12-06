@@ -5,8 +5,11 @@ namespace Tests\Feature;
 use App\Models\AttendanceRecord;
 use App\Models\Incident;
 use App\Models\IncidentComment;
+use App\Models\PayrollPeriod;
 use App\Models\PayrollSetting;
+use App\Models\Schedule;
 use App\Models\User;
+use Database\Seeders\ScheduleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -84,11 +87,11 @@ class IncidentManagementTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    protected function islandProps(string $html): array
+    protected function islandProps(string $html, string $component = 'periods-module'): array
     {
-        preg_match('/data-vue-component="incidents-module"\s+data-props="([^"]*)"/', $html, $matches);
+        preg_match('/data-vue-component="'.$component.'"\s+data-props="([^"]*)"/', $html, $matches);
 
-        $this->assertNotEmpty($matches[1] ?? null, 'La página de incidencias no expone props para Vue.');
+        $this->assertNotEmpty($matches[1] ?? null, "La página no expone props de {$component} para Vue.");
 
         $props = json_decode(html_entity_decode($matches[1], ENT_QUOTES), associative: true);
 
@@ -97,7 +100,21 @@ class IncidentManagementTest extends TestCase
         return $props;
     }
 
-    public function test_incidents_page_mounts_the_island_with_periods_and_records(): void
+    /**
+     * Props of the period grid island for the week 30 nov – 6 dic 2026.
+     *
+     * @return array<string, mixed>
+     */
+    protected function periodProps(string $start = '2026-11-30', string $end = '2026-12-06'): array
+    {
+        $html = $this->get(route('incidents.period', ['start' => $start, 'end' => $end]))
+            ->assertOk()
+            ->getContent();
+
+        return $this->islandProps($html, 'period-detail');
+    }
+
+    public function test_incidents_page_lists_the_payroll_periods_with_payment_dates(): void
     {
         Incident::create([
             ...$this->incidentPayload(),
@@ -106,18 +123,103 @@ class IncidentManagementTest extends TestCase
 
         AttendanceRecord::create($this->attendancePayload());
 
-        $html = $this->get('/incidencias')->assertOk()->getContent();
-        $props = $this->islandProps($html);
+        $props = $this->islandProps($this->get('/incidencias')->assertOk()->getContent());
 
         $this->assertSame('Semanal', $props['settings']['frequency_label']);
+        $this->assertSame(3, $props['settings']['payment_weekday']);
+        $this->assertSame('Miércoles', $props['settings']['payment_weekday_label']);
+        $this->assertSame(route('incidents.settings.update'), $props['settingsUrl']);
+
         $this->assertCount(10, $props['periods']);
-        $this->assertSame('2026-11-30', $props['periods'][6]['start_date']);
-        $this->assertSame('2026-12-06', $props['periods'][6]['end_date']);
-        $this->assertTrue($props['periods'][6]['is_current']);
-        $this->assertTrue(collect($props['incidents'])->contains(fn (array $row) => $row['user_name'] === 'Brenda Salas'));
+
+        $current = $props['periods'][6];
+        $this->assertSame('2026-11-30', $current['start_date']);
+        $this->assertSame('2026-12-06', $current['end_date']);
+        $this->assertTrue($current['is_current']);
+        $this->assertTrue($current['is_open']);
+        $this->assertSame('Abierta', $current['status_label']);
+        $this->assertSame('2026-12-09', $current['payment_date']);
+        $this->assertSame('09/12/2026', $current['payment_label']);
+        $this->assertSame('06/12/2026 a las 23:59', $current['closes_label']);
+        $this->assertSame(1, $current['attendance_count']);
+        $this->assertSame(1, $current['incidents_count']);
+        $this->assertSame(
+            route('incidents.period', ['start' => '2026-11-30', 'end' => '2026-12-06']),
+            $current['url'],
+        );
+
+        $this->assertTrue($props['periods'][0]['is_closed']);
+        $this->assertTrue($props['periods'][9]['is_upcoming']);
+        $this->assertSame($current['key'], $props['currentPeriodKey']);
+    }
+
+    public function test_period_status_turns_closed_after_the_last_day(): void
+    {
+        $settings = PayrollSetting::current();
+        $period = PayrollPeriod::fromDates('2026-11-30', '2026-12-06', $settings->frequency);
+
+        $this->assertSame('open', $period->status());
+
+        Carbon::setTestNow(Carbon::parse('2026-12-06 23:59:00'));
+        $this->assertSame('open', $period->status());
+
+        Carbon::setTestNow(Carbon::parse('2026-12-07 00:00:00'));
+        $this->assertSame('closed', $period->status());
+        $this->assertSame('Cerrada', $period->statusLabel());
+
+        $next = PayrollPeriod::forDate($settings, Carbon::parse('2026-12-07'));
+        $this->assertSame('2026-12-07', $next->start->toDateString());
+        $this->assertSame('open', $next->status());
+    }
+
+    public function test_payment_date_follows_the_configured_week_day(): void
+    {
+        $settings = PayrollSetting::current();
+        $settings->update(['payment_weekday' => 5]);
+
+        $period = PayrollPeriod::fromDates('2026-11-30', '2026-12-06', $settings->frequency);
+
+        $this->assertSame('2026-12-11', $period->paymentDate($settings)->toDateString());
+        $this->assertSame('Viernes', $period->toArray($settings->refresh())['payment_weekday']);
+    }
+
+    public function test_payment_week_day_must_be_a_valid_week_day(): void
+    {
+        $this->putJson('/incidencias/configuracion', [
+            'frequency' => PayrollSetting::FREQUENCY_WEEKLY,
+            'payment_weekday' => 9,
+        ])->assertUnprocessable()->assertJsonValidationErrors('payment_weekday');
+    }
+
+    public function test_period_detail_island_exposes_the_grid_data(): void
+    {
+        Incident::create([
+            ...$this->incidentPayload(),
+            'created_by' => $this->admin->id,
+        ]);
+
+        AttendanceRecord::create($this->attendancePayload());
+
+        $props = $this->periodProps();
+
+        $this->assertSame('2026-11-30', $props['period']['start_date']);
+        $this->assertSame('09/12/2026', $props['period']['payment_label']);
+        $this->assertCount(7, $props['days']);
+        $this->assertSame('2026-12-03', $props['days'][3]['date']);
+        $this->assertTrue(collect($props['users'])->contains(fn (array $row) => $row['name'] === 'Brenda Salas'));
         $this->assertTrue(collect($props['attendance'])->contains(fn (array $row) => $row['check_in'] === '09:05'));
+        $this->assertTrue(collect($props['incidents'])->contains(fn (array $row) => $row['user_name'] === 'Brenda Salas'));
+        $this->assertSame(1, $props['summary']['attendance_count']);
+        $this->assertSame(1, $props['summary']['retardos_count']);
         $this->assertNotEmpty($props['incidentTypes']);
-        $this->assertSame(route('incidents.store'), $props['storeUrl']);
+        $this->assertNotEmpty($props['incidentStatuses']);
+        $this->assertNotEmpty($props['attendanceStatuses']);
+        $this->assertSame(route('incidents.store'), $props['urls']['incidentStore']);
+        $this->assertSame(route('incidents.attendance.store'), $props['urls']['attendanceStore']);
+        $this->assertSame(
+            route('incidents.period.refresh', ['start' => '2026-11-30', 'end' => '2026-12-06']),
+            $props['urls']['refresh'],
+        );
     }
 
     public function test_payroll_periods_can_be_switched_to_fortnightly(): void
@@ -315,5 +417,70 @@ class IncidentManagementTest extends TestCase
             'check_in' => '09:00',
             'check_out' => '08:30',
         ]))->assertUnprocessable()->assertJsonValidationErrors('check_out');
+    }
+
+    public function test_attendance_rows_expose_worked_meal_and_overtime_minutes(): void
+    {
+        $this->seed(ScheduleSeeder::class);
+        $schedule = Schedule::where('name', 'Matutino')->firstOrFail();
+        $this->employee->update(['schedule_id' => $schedule->id]);
+
+        AttendanceRecord::create($this->attendancePayload([
+            'date' => '2026-12-03',
+            'check_in' => '08:00',
+            'meal_out' => '13:00',
+            'meal_in' => '14:00',
+            'check_out' => '18:00',
+            'status' => AttendanceRecord::STATUS_PRESENT,
+        ]));
+
+        $props = $this->periodProps();
+        $row = collect($props['attendance'])->firstWhere('date', '2026-12-03');
+
+        $this->assertNotNull($row);
+        $this->assertSame('1 h', $row['meal_label']);
+        $this->assertSame(420, $row['scheduled_minutes']);
+        $this->assertSame(540, $row['worked_minutes']);
+        $this->assertSame('9 h', $row['worked_label']);
+        $this->assertSame(120, $row['overtime_minutes']);
+        $this->assertSame('2 h', $row['overtime_label']);
+        $this->assertTrue($row['has_overtime']);
+        $this->assertFalse($row['is_open']);
+    }
+
+    public function test_an_open_record_is_flagged_and_has_no_worked_time(): void
+    {
+        AttendanceRecord::create($this->attendancePayload([
+            'date' => '2026-12-04',
+            'check_in' => '09:00',
+            'check_out' => null,
+        ]));
+
+        $props = $this->periodProps();
+        $row = collect($props['attendance'])->firstWhere('date', '2026-12-04');
+
+        $this->assertTrue($row['is_open']);
+        $this->assertNull($row['worked_minutes']);
+        $this->assertNull($row['worked_label']);
+        $this->assertSame(0, $row['overtime_minutes']);
+    }
+
+    public function test_the_period_data_can_be_refreshed_for_the_island(): void
+    {
+        $url = route('incidents.period.refresh', ['start' => '2026-11-30', 'end' => '2026-12-06']);
+
+        $this->getJson($url)
+            ->assertOk()
+            ->assertJsonCount(0, 'attendance')
+            ->assertJsonCount(0, 'incidents')
+            ->assertJsonStructure(['period', 'days', 'users', 'attendance', 'incidents', 'summary', 'urls']);
+
+        AttendanceRecord::create($this->attendancePayload());
+
+        $this->getJson($url)
+            ->assertOk()
+            ->assertJsonCount(1, 'attendance')
+            ->assertJsonPath('attendance.0.user_name', 'Brenda Salas')
+            ->assertJsonPath('summary.attendance_count', 1);
     }
 }

@@ -29,9 +29,17 @@ const props = defineProps({
         type: String,
         default: 'retardo',
     },
+    presetStatus: {
+        type: String,
+        default: 'pending',
+    },
     defaultDate: {
         type: String,
         default: '',
+    },
+    defaultUserId: {
+        type: [Number, String],
+        default: null,
     },
     storeUrl: {
         type: String,
@@ -88,12 +96,12 @@ function hydrate() {
     const source = props.incident;
 
     Object.assign(form, {
-        user_id: source?.user_id ?? null,
+        user_id: source?.user_id ?? props.defaultUserId ?? null,
         type: source?.type ?? props.presetType,
         occurred_on: source?.occurred_on ?? props.defaultDate,
         minutes: source?.minutes ?? null,
         reason: source?.reason ?? '',
-        status: source?.status ?? 'pending',
+        status: source?.status ?? props.presetStatus,
     });
 
     serverErrors.value = {};

@@ -25,6 +25,10 @@ const props = defineProps({
         type: String,
         default: '',
     },
+    defaultUserId: {
+        type: [Number, String],
+        default: null,
+    },
     storeUrl: {
         type: String,
         required: true,
@@ -41,6 +45,8 @@ const form = reactive({
     user_id: null,
     date: '',
     check_in: null,
+    meal_out: null,
+    meal_in: null,
     check_out: null,
     status: 'present',
     notes: '',
@@ -79,6 +85,26 @@ const rules = computed(() => ({
         },
     ],
     status: [{ required: true, message: 'Selecciona el estado', trigger: 'change' }],
+    meal_in: [
+        {
+            validator: (rule, value, callback) => {
+                if (!value || !form.meal_out) {
+                    callback();
+
+                    return;
+                }
+
+                if (String(value) <= String(form.meal_out)) {
+                    callback(new Error('El regreso debe ser posterior a la salida a comer'));
+
+                    return;
+                }
+
+                callback();
+            },
+            trigger: 'change',
+        },
+    ],
 }));
 
 watch(
@@ -94,9 +120,11 @@ function hydrate() {
     const source = props.record;
 
     Object.assign(form, {
-        user_id: source?.user_id ?? null,
+        user_id: source?.user_id ?? props.defaultUserId ?? null,
         date: source?.date ?? props.defaultDate,
         check_in: source?.check_in ?? null,
+        meal_out: source?.meal_out ?? null,
+        meal_in: source?.meal_in ?? null,
         check_out: source?.check_out ?? null,
         status: source?.status ?? 'present',
         notes: source?.notes ?? '',
@@ -120,6 +148,8 @@ async function submit() {
         user_id: form.user_id,
         date: form.date,
         check_in: form.check_in || null,
+        meal_out: form.meal_out || null,
+        meal_in: form.meal_in || null,
         check_out: form.check_out || null,
         status: form.status,
         notes: form.notes?.trim() || null,
@@ -234,6 +264,28 @@ async function submit() {
                             :value="status.value"
                         />
                     </el-select>
+                </el-form-item>
+            </div>
+
+            <div class="form-grid">
+                <el-form-item label="Salida a comer" prop="meal_out" :error="serverErrors.meal_out">
+                    <el-time-picker
+                        v-model="form.meal_out"
+                        format="HH:mm"
+                        value-format="HH:mm"
+                        placeholder="Inicio de la comida"
+                        class="field-full"
+                    />
+                </el-form-item>
+
+                <el-form-item label="Regreso de comida" prop="meal_in" :error="serverErrors.meal_in">
+                    <el-time-picker
+                        v-model="form.meal_in"
+                        format="HH:mm"
+                        value-format="HH:mm"
+                        placeholder="Fin de la comida"
+                        class="field-full"
+                    />
                 </el-form-item>
             </div>
 

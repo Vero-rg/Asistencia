@@ -14,9 +14,9 @@
 
         <x-module-page
             title="Incidencias"
-            description="Retardos, faltas, permisos y registros de asistencia de todo el personal, organizados por periodo de nómina."
+            description="Elige un periodo de nómina para revisar la asistencia de cada persona, registrar retardos e incidencias del día."
             icon="incidents"
-            vue="incidents-module"
+            vue="periods-module"
             :vue-props="$vueProps"
         />
     </div>

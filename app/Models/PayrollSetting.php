@@ -6,7 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['frequency', 'anchor_date'])]
+#[Fillable(['frequency', 'anchor_date', 'payment_weekday'])]
 class PayrollSetting extends Model
 {
     public const FREQUENCY_WEEKLY = 'weekly';
@@ -14,6 +14,21 @@ class PayrollSetting extends Model
     public const FREQUENCY_FORTNIGHTLY = 'fortnightly';
 
     public const FREQUENCY_SEMIMONTHLY = 'semimonthly';
+
+    /**
+     * Week days keyed by ISO number (1 = Monday).
+     *
+     * @var array<int, string>
+     */
+    public const WEEKDAYS = [
+        1 => 'Lunes',
+        2 => 'Martes',
+        3 => 'Miércoles',
+        4 => 'Jueves',
+        5 => 'Viernes',
+        6 => 'Sábado',
+        7 => 'Domingo',
+    ];
 
     /**
      * Get the attributes that should be cast.
@@ -24,6 +39,7 @@ class PayrollSetting extends Model
     {
         return [
             'anchor_date' => 'date:Y-m-d',
+            'payment_weekday' => 'integer',
         ];
     }
 
@@ -35,7 +51,29 @@ class PayrollSetting extends Model
         return static::query()->firstOrCreate([], [
             'frequency' => self::FREQUENCY_WEEKLY,
             'anchor_date' => CarbonImmutable::today()->startOfWeek()->toDateString(),
+            'payment_weekday' => 3,
         ]);
+    }
+
+    /**
+     * Payment week day options for the Vue island.
+     *
+     * @return array<int, array{value: int, label: string}>
+     */
+    public static function weekdayOptions(): array
+    {
+        return collect(self::WEEKDAYS)
+            ->map(fn (string $label, int $value) => ['value' => $value, 'label' => $label])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Human readable payment week day, e.g. "Miércoles".
+     */
+    public function paymentWeekdayLabel(): string
+    {
+        return self::WEEKDAYS[$this->payment_weekday] ?? 'Miércoles';
     }
 
     /**

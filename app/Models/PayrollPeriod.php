@@ -85,6 +85,81 @@ final class PayrollPeriod
     }
 
     /**
+     * Build a period from explicit dates (used by the detail page).
+     */
+    public static function fromDates(string $start, string $end, string $frequency): self
+    {
+        return new self(
+            CarbonImmutable::parse($start)->startOfDay(),
+            CarbonImmutable::parse($end)->startOfDay(),
+            $frequency,
+        );
+    }
+
+    /**
+     * Pay date: first occurrence of the configured week day after the period ends.
+     */
+    public function paymentDate(PayrollSetting $settings): CarbonImmutable
+    {
+        $weekday = max(1, min(7, (int) $settings->payment_weekday));
+        $date = $this->end->addDay();
+
+        while ($date->isoWeekday() !== $weekday) {
+            $date = $date->addDay();
+        }
+
+        return $date;
+    }
+
+    /**
+     * Period status: `open` while today is inside, `closed` after the end and `upcoming` before the start.
+     */
+    public function status(): string
+    {
+        $today = CarbonImmutable::today();
+
+        if ($today->greaterThan($this->end)) {
+            return 'closed';
+        }
+
+        if ($today->lessThan($this->start)) {
+            return 'upcoming';
+        }
+
+        return 'open';
+    }
+
+    /**
+     * Human readable status.
+     */
+    public function statusLabel(): string
+    {
+        return match ($this->status()) {
+            'open' => 'Abierta',
+            'closed' => 'Cerrada',
+            default => 'Por iniciar',
+        };
+    }
+
+    /**
+     * Every calendar day covered by the period.
+     *
+     * @return Collection<int, CarbonImmutable>
+     */
+    public function eachDay(): Collection
+    {
+        $days = new Collection;
+        $cursor = $this->start;
+
+        while ($cursor->lessThanOrEqualTo($this->end)) {
+            $days->push($cursor);
+            $cursor = $cursor->addDay();
+        }
+
+        return $days;
+    }
+
+    /**
      * Stable identifier for the period, e.g. "2026-12-01|2026-12-15".
      */
     public function key(): string
@@ -156,8 +231,11 @@ final class PayrollPeriod
     /**
      * @return array<string, mixed>
      */
-    public function toArray(): array
+    public function toArray(?PayrollSetting $settings = null): array
     {
+        $paymentDate = $settings ? $this->paymentDate($settings) : null;
+        $status = $this->status();
+
         return [
             'key' => $this->key(),
             'label' => $this->label(),
@@ -169,6 +247,17 @@ final class PayrollPeriod
             'end_label' => $this->end->format('d/m/Y'),
             'days' => $this->days(),
             'is_current' => $this->isCurrent(),
+            'status' => $status,
+            'status_label' => $this->statusLabel(),
+            'is_open' => $status === 'open',
+            'is_closed' => $status === 'closed',
+            'is_upcoming' => $status === 'upcoming',
+            'payment_date' => $paymentDate?->toDateString(),
+            'payment_label' => $paymentDate?->format('d/m/Y'),
+            'payment_weekday' => $paymentDate ? ucfirst($paymentDate->locale('es')->dayName) : null,
+            'payment_weekday_label' => $settings?->paymentWeekdayLabel(),
+            'closes_label' => $this->end->format('d/m/Y').' a las 23:59',
+            'opens_label' => $this->start->format('d/m/Y').' a las 00:00',
         ];
     }
 }
