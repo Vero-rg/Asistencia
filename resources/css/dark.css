@@ -1,0 +1,698 @@
+/*
+ * Tema oscuro.
+ *
+ * `ios.css` y las islas de Vue pintan con tokens `--ios-*`; aquí solo
+ * cambiamos el valor de esos tokens y ajustamos lo que Element Plus y
+ * Tailwind resuelven por su cuenta.
+ *
+ * Se usa `:root:root.dark` para ganarle en especificidad tanto al bloque
+ * `:root:root` de ios.css como al `html.dark` que inyecta Element Plus.
+ *
+ * Mantenimiento:
+ *   python scripts/dark-utilities.py   regenera la sección "Utilidades Tailwind"
+ *                                      a partir de las clases que usan las vistas.
+ *   python scripts/dark-gaps.py        lista clases claras sin remapeo oscuro.
+ *   python scripts/dark-token-check.py valida que no falte ningún token `--ios-*`.
+ */
+
+:root:root.dark {
+    /* Marca */
+    --ios-tint: #6366f1;
+    --ios-tint-strong: #a5b4fc;
+    --ios-tint-soft: rgba(99, 102, 241, 0.16);
+
+    --ios-accent-from: #6f76f8;
+    --ios-accent-to: #4f46e5;
+    --ios-accent-deep: #4338ca;
+    --ios-accent-deepest: #2b2a6c;
+
+    /* Superficies */
+    --ios-surface: rgba(35, 38, 44, 0.94);
+    --ios-srf-solid: #24272d;
+    --ios-srf-muted: #1b1e22;
+    --ios-srf-soft: #2d3037;
+    --ios-srf-strong: #383c43;
+    --ios-srf-stronger: #43474f;
+    --ios-srf-tint: #262a31;
+    --ios-srf-alt: #272b31;
+    --ios-srf-inverse: #2e323a;
+    --ios-glass: rgba(35, 38, 44, 0.92);
+    --ios-glass-soft: rgba(27, 30, 34, 0.86);
+    --ios-card-line: rgba(203, 213, 225, 0.14);
+
+    /* Líneas */
+    --ios-hairline: rgba(203, 213, 225, 0.16);
+    --ios-hairline-strong: rgba(203, 213, 225, 0.28);
+    --ios-line: rgba(203, 213, 225, 0.18);
+    --ios-line-soft: rgba(203, 213, 225, 0.1);
+    --ios-line-strong: rgba(203, 213, 225, 0.3);
+
+    /* Texto */
+    --ios-text: #eceef2;
+    --ios-text-deep: #e2e5ea;
+    --ios-text-2: #d3d8df;
+    --ios-text-3: #b9c0c9;
+    --ios-text-muted: #99a2ad;
+    --ios-text-faint: #7f8894;
+    --ios-text-ghost: #626b77;
+    --ios-on-accent: #ffffff;
+
+    /* Indigo */
+    --ios-tint-fg: #9aa6ff;
+    --ios-tint-deep: #c7cdff;
+    --ios-tint-light: #a5b4fc;
+    --ios-tint-bright: #8b93ff;
+    --ios-tint-soft-2: rgba(99, 102, 241, 0.24);
+    --ios-tint-soft-3: rgba(99, 102, 241, 0.3);
+    --ios-tint-line: rgba(129, 140, 248, 0.38);
+    --ios-on-tint: #cfd6ff;
+
+    /* Violeta */
+    --ios-violet: #c4b5fd;
+    --ios-violet-deep: #c4b5fd;
+    --ios-violet-deepest: #ddd6fe;
+    --ios-violet-bright: #a78bfa;
+    --ios-violet-soft: rgba(139, 92, 246, 0.16);
+    --ios-violet-soft-2: rgba(139, 92, 246, 0.24);
+    --ios-violet-line: rgba(167, 139, 250, 0.34);
+
+    /* Éxito */
+    --ios-success: #10b981;
+    --ios-success-2: #34d399;
+    --ios-success-3: #059669;
+    --ios-success-4: #059669;
+    --ios-success-text: #6ee7b7;
+    --ios-success-text-2: #34d399;
+    --ios-success-deep: #6ee7b7;
+    --ios-success-deep-2: #5eead4;
+    --ios-success-deep-3: #a7f3d0;
+    --ios-success-soft: rgba(16, 185, 129, 0.14);
+    --ios-success-soft-2: rgba(16, 185, 129, 0.22);
+    --ios-success-line: rgba(52, 211, 153, 0.3);
+
+    /* Advertencia */
+    --ios-warning: #fbbf24;
+    --ios-warning-text: #fcd34d;
+    --ios-warning-text-2: #fbbf24;
+    --ios-warning-text-3: #fbbf24;
+    --ios-warning-deep: #fdba74;
+    --ios-warning-deep-2: #fdba74;
+    --ios-warning-soft: rgba(245, 158, 11, 0.14);
+    --ios-warning-soft-2: rgba(245, 158, 11, 0.22);
+    --ios-warning-soft-3: rgba(249, 115, 22, 0.14);
+    --ios-warning-soft-4: rgba(249, 115, 22, 0.22);
+    --ios-warning-line: rgba(251, 191, 36, 0.3);
+    --ios-warning-line-2: rgba(251, 146, 60, 0.3);
+    --ios-warning-line-3: rgba(251, 191, 36, 0.48);
+
+    /* Peligro */
+    --ios-danger: #fb7185;
+    --ios-danger-2: #f43f5e;
+    --ios-danger-text: #fda4af;
+    --ios-danger-text-2: #fecdd3;
+    --ios-danger-text-3: #fecdd3;
+    --ios-danger-soft: rgba(244, 63, 94, 0.14);
+    --ios-danger-soft-2: rgba(244, 63, 94, 0.22);
+    --ios-danger-line: rgba(251, 113, 133, 0.32);
+
+    /* Información */
+    --ios-info: #38bdf8;
+    --ios-info-text: #7dd3fc;
+    --ios-info-text-2: #7dd3fc;
+    --ios-info-soft: rgba(14, 165, 233, 0.14);
+    --ios-info-soft-2: rgba(14, 165, 233, 0.22);
+    --ios-info-line: rgba(56, 189, 248, 0.3);
+}
+
+/* ------------------------------------------------------------------ *
+ * Element Plus en oscuro
+ * ------------------------------------------------------------------ */
+
+:root:root.dark {
+    --el-color-primary: #818cf8;
+    --el-color-primary-light-3: #5b5ef0;
+    --el-color-primary-light-5: #4338ca;
+    --el-color-primary-light-7: #342f92;
+    --el-color-primary-light-8: #2a2673;
+    --el-color-primary-light-9: #201d55;
+    --el-color-primary-dark-2: #a5b4fc;
+
+    --el-bg-color: #24272d;
+    --el-bg-color-page: #101215;
+    --el-bg-color-overlay: #2b2f36;
+
+    --el-text-color-primary: #eceef2;
+    --el-text-color-regular: #d3d8df;
+    --el-text-color-secondary: #99a2ad;
+    --el-text-color-placeholder: #78828e;
+    --el-text-color-disabled: #5b6470;
+
+    --el-border-color: rgba(203, 213, 225, 0.22);
+    --el-border-color-light: rgba(203, 213, 225, 0.16);
+    --el-border-color-lighter: rgba(203, 213, 225, 0.12);
+    --el-border-color-extra-light: rgba(203, 213, 225, 0.09);
+    --el-border-color-dark: rgba(203, 213, 225, 0.28);
+    --el-border-color-darker: rgba(203, 213, 225, 0.34);
+
+    --el-fill-color: #2e323a;
+    --el-fill-color-light: #292d33;
+    --el-fill-color-lighter: #25292f;
+    --el-fill-color-extra-light: #202329;
+    --el-fill-color-dark: #363b43;
+    --el-fill-color-darker: #3f444c;
+    --el-fill-color-blank: #24272d;
+
+    --el-mask-color: rgba(9, 10, 12, 0.78);
+    --el-mask-color-extra-light: rgba(9, 10, 12, 0.42);
+    --el-overlay-color-lighter: rgba(9, 10, 12, 0.82);
+
+    --el-box-shadow: 0 12px 32px 4px rgba(0, 0, 0, 0.36), 0 8px 20px rgba(0, 0, 0, 0.28);
+    --el-box-shadow-light: 0 0 12px rgba(0, 0, 0, 0.4);
+    --el-box-shadow-lighter: 0 0 6px rgba(0, 0, 0, 0.35);
+    --el-box-shadow-dark: 0 16px 48px 16px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.32),
+        0 8px 16px -8px rgba(0, 0, 0, 0.4);
+
+    --el-disabled-bg-color: #292d33;
+    --el-disabled-text-color: #5b6470;
+    --el-disabled-border-color: rgba(203, 213, 225, 0.16);
+
+    --el-color-success: #34d399;
+    --el-color-success-light-9: rgba(16, 185, 129, 0.16);
+    --el-color-warning: #fbbf24;
+    --el-color-warning-light-9: rgba(245, 158, 11, 0.16);
+    --el-color-danger: #fb7185;
+    --el-color-danger-light-9: rgba(244, 63, 94, 0.16);
+    --el-color-error: #fb7185;
+    --el-color-info: #94a6c2;
+    --el-color-info-light-9: rgba(203, 213, 225, 0.14);
+}
+
+html.dark {
+    color-scheme: dark;
+    /* El canvas (fondo del <html>) debe coincidir con el fondo de la página:
+       el body usa h-full, así que su fondo termina en el viewport y al hacer
+       scroll lo que se ve detrás es este color. */
+    background-color: #101215;
+}
+
+html.dark body {
+    background-color: #101215;
+    color: var(--ios-text);
+}
+
+html.dark ::selection {
+    background-color: rgba(99, 102, 241, 0.45);
+    color: #ffffff;
+}
+
+html.dark * {
+    scrollbar-color: rgba(203, 213, 225, 0.32) transparent;
+}
+
+html.dark input:-webkit-autofill,
+html.dark input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--ios-text);
+    box-shadow: 0 0 0 1000px var(--ios-srf-muted) inset;
+}
+
+/* ------------------------------------------------------------------ *
+ * Ajustes finos de componentes Element Plus
+ * ------------------------------------------------------------------ */
+
+html.dark .ios-dialog {
+    box-shadow: 0 0 0 1px rgba(203, 213, 225, 0.16), 0 40px 90px -48px rgba(0, 0, 0, 0.85);
+}
+
+html.dark .ios-dialog .el-dialog__headerbtn {
+    background-color: rgba(203, 213, 225, 0.12);
+}
+
+html.dark .ios-dialog .el-dialog__headerbtn:hover {
+    background-color: rgba(203, 213, 225, 0.22);
+}
+
+html.dark .ios-dialog .el-dialog__headerbtn .el-dialog__close {
+    color: var(--ios-text-2);
+}
+
+html.dark .el-segmented {
+    --el-segmented-bg-color: rgba(203, 213, 225, 0.12);
+    --el-segmented-color: var(--ios-text-3);
+    --el-segmented-item-selected-bg-color: var(--el-fill-color-dark);
+    --el-segmented-item-selected-color: var(--ios-on-tint);
+    --el-segmented-item-hover-bg-color: rgba(203, 213, 225, 0.16);
+    --el-segmented-item-active-bg-color: rgba(203, 213, 225, 0.2);
+}
+
+html.dark .el-switch {
+    --el-switch-off-color: var(--el-fill-color-dark);
+    --el-switch-on-color: #10b981;
+}
+
+html.dark .el-table {
+    --el-table-bg-color: transparent;
+    --el-table-tr-bg-color: transparent;
+    --el-table-expanded-cell-bg-color: transparent;
+    --el-table-header-bg-color: rgba(203, 213, 225, 0.06);
+    --el-table-header-text-color: var(--ios-text-2);
+    --el-table-text-color: var(--ios-text-3);
+    --el-table-border-color: rgba(203, 213, 225, 0.12);
+    --el-table-row-hover-bg-color: rgba(99, 102, 241, 0.12);
+}
+
+html.dark .el-pagination.is-background .el-pager li,
+html.dark .el-pagination.is-background .btn-prev,
+html.dark .el-pagination.is-background .btn-next {
+    background-color: rgba(203, 213, 225, 0.12);
+    color: var(--ios-text-3);
+}
+
+html.dark .el-pagination.is-background .el-pager li:hover {
+    color: var(--ios-tint-light);
+}
+
+html.dark .el-select-dropdown__item.is-hovering,
+html.dark .el-select-dropdown__item.hover,
+html.dark .el-dropdown-menu__item:not(.is-disabled):hover {
+    background-color: rgba(99, 102, 241, 0.14);
+}
+
+html.dark .el-select-dropdown__item.is-selected {
+    color: var(--ios-tint-light);
+}
+
+html.dark .el-popper.is-light {
+    background-color: var(--el-bg-color-overlay);
+    border-color: rgba(203, 213, 225, 0.18);
+    color: var(--ios-text-2);
+}
+
+html.dark .el-popper.is-light .el-popper__arrow::before {
+    background-color: var(--el-bg-color-overlay);
+    border-color: rgba(203, 213, 225, 0.18);
+}
+
+html.dark .el-popper.is-dark {
+    background-color: var(--el-fill-color-dark);
+    border-color: var(--el-fill-color-dark);
+    color: var(--ios-text);
+}
+
+html.dark .el-popper.is-dark .el-popper__arrow::before {
+    background-color: var(--el-fill-color-dark);
+    border-color: var(--el-fill-color-dark);
+}
+
+html.dark .el-picker-panel,
+html.dark .el-time-panel,
+html.dark .el-message-box,
+html.dark .el-drawer {
+    background-color: var(--el-bg-color-overlay);
+    border-color: rgba(203, 213, 225, 0.18);
+}
+
+html.dark .el-date-table td.today .el-date-table-cell__text {
+    color: var(--ios-tint-light);
+}
+
+html.dark .el-date-table td.available:hover .el-date-table-cell__text {
+    color: var(--ios-tint-light);
+}
+
+html.dark .el-date-table td.current:not(.disabled) .el-date-table-cell__text {
+    background-color: var(--el-color-primary);
+    color: #14161a;
+}
+
+html.dark .el-form-item__error {
+    color: var(--ios-danger);
+}
+
+html.dark .el-checkbox__inner,
+html.dark .el-radio__inner {
+    background-color: transparent;
+}
+
+html.dark .el-message {
+    background-color: var(--el-bg-color-overlay);
+    border-color: rgba(203, 213, 225, 0.18);
+    color: var(--ios-text);
+}
+
+html.dark .el-tag.el-tag--light {
+    background-color: rgba(129, 140, 248, 0.18);
+    border-color: rgba(129, 140, 248, 0.32);
+}
+
+html.dark .el-empty__description p {
+    color: var(--ios-text-muted);
+}
+
+html.dark .el-progress-bar__outer {
+    background-color: rgba(203, 213, 225, 0.16);
+}
+
+html.dark .el-loading-mask {
+    background-color: rgba(18, 19, 22, 0.7);
+}
+
+html.dark .el-skeleton {
+    --el-skeleton-color: rgba(203, 213, 225, 0.14);
+    --el-skeleton-to-color: rgba(203, 213, 225, 0.22);
+}
+/* ------------------------------------------------------------------ *
+ * Utilidades Tailwind claras -> tokens oscuros
+ * Generado por `scripts/dark-utilities.py`.
+ * ------------------------------------------------------------------ */
+html.dark .active\:bg-gray-50:active { background-color: var(--ios-srf-muted); }
+html.dark .bg-amber-100 { background-color: var(--ios-warning-soft-2); }
+html.dark .bg-amber-50 { background-color: var(--ios-warning-soft); }
+html.dark .bg-amber-50\/60 { background-color: color-mix(in srgb, var(--ios-warning-soft) 60%, transparent); }
+html.dark .bg-emerald-50 { background-color: var(--ios-success-soft); }
+html.dark .bg-gray-100 { background-color: var(--ios-srf-soft); }
+html.dark .bg-gray-200 { background-color: var(--ios-srf-strong); }
+html.dark .bg-indigo-50 { background-color: var(--ios-tint-soft); }
+html.dark .bg-orange-50 { background-color: var(--ios-warning-soft-3); }
+html.dark .bg-primary-50 { background-color: var(--ios-tint-soft); }
+html.dark .bg-red-100 { background-color: var(--ios-danger-soft-2); }
+html.dark .bg-rose-100 { background-color: var(--ios-danger-soft-2); }
+html.dark .bg-rose-50 { background-color: var(--ios-danger-soft); }
+html.dark .bg-rose-50\/60 { background-color: color-mix(in srgb, var(--ios-danger-soft) 60%, transparent); }
+html.dark .bg-rose-50\/90 { background-color: color-mix(in srgb, var(--ios-danger-soft) 90%, transparent); }
+html.dark .bg-sky-50 { background-color: var(--ios-info-soft); }
+html.dark .bg-sky-50\/60 { background-color: color-mix(in srgb, var(--ios-info-soft) 60%, transparent); }
+html.dark .bg-slate-100 { background-color: var(--ios-srf-soft); }
+html.dark .bg-slate-100\/80 { background-color: color-mix(in srgb, var(--ios-srf-soft) 80%, transparent); }
+html.dark .bg-slate-50 { background-color: var(--ios-srf-muted); }
+html.dark .bg-slate-50\/60 { background-color: color-mix(in srgb, var(--ios-srf-muted) 60%, transparent); }
+html.dark .bg-slate-50\/70 { background-color: color-mix(in srgb, var(--ios-srf-muted) 70%, transparent); }
+html.dark .bg-slate-50\/80 { background-color: color-mix(in srgb, var(--ios-srf-muted) 80%, transparent); }
+html.dark .bg-teal-50 { background-color: var(--ios-success-soft); }
+html.dark .bg-violet-50 { background-color: var(--ios-violet-soft); }
+html.dark .bg-violet-50\/60 { background-color: color-mix(in srgb, var(--ios-violet-soft) 60%, transparent); }
+html.dark .bg-white { background-color: var(--ios-srf-solid); }
+html.dark .bg-white\/70 { background-color: color-mix(in srgb, var(--ios-srf-solid) 70%, transparent); }
+html.dark .bg-white\/80 { background-color: color-mix(in srgb, var(--ios-srf-solid) 80%, transparent); }
+html.dark .bg-white\/85 { background-color: color-mix(in srgb, var(--ios-srf-solid) 85%, transparent); }
+html.dark .bg-white\/90 { background-color: color-mix(in srgb, var(--ios-srf-solid) 90%, transparent); }
+html.dark .border-amber-100 { border-color: var(--ios-warning-line); }
+html.dark .border-amber-200 { border-color: var(--ios-warning-line); }
+html.dark .border-amber-200\/80 { border-color: color-mix(in srgb, var(--ios-warning-line) 80%, transparent); }
+html.dark .border-amber-300 { border-color: var(--ios-warning-line); }
+html.dark .border-emerald-200 { border-color: var(--ios-success-line); }
+html.dark .border-gray-100 { border-color: var(--ios-line-soft); }
+html.dark .border-gray-200 { border-color: var(--ios-line); }
+html.dark .border-gray-300 { border-color: var(--ios-line-strong); }
+html.dark .border-rose-100 { border-color: var(--ios-danger-line); }
+html.dark .border-rose-200 { border-color: var(--ios-danger-line); }
+html.dark .border-rose-200\/80 { border-color: color-mix(in srgb, var(--ios-danger-line) 80%, transparent); }
+html.dark .border-sky-100 { border-color: var(--ios-info-line); }
+html.dark .border-slate-100 { border-color: var(--ios-line-soft); }
+html.dark .border-slate-200 { border-color: var(--ios-line); }
+html.dark .border-slate-200\/70 { border-color: color-mix(in srgb, var(--ios-line) 70%, transparent); }
+html.dark .border-slate-200\/80 { border-color: color-mix(in srgb, var(--ios-line) 80%, transparent); }
+html.dark .border-slate-300 { border-color: var(--ios-line-strong); }
+html.dark .border-violet-100 { border-color: var(--ios-violet-line); }
+html.dark .disabled\:bg-slate-50:disabled { background-color: var(--ios-srf-muted); }
+html.dark .disabled\:text-slate-500:disabled { color: var(--ios-text-muted); }
+html.dark .divide-slate-100 { border-color: var(--ios-line-soft); }
+html.dark .focus-visible\:ring-slate-300\/40:focus-visible { --tw-ring-color: color-mix(in srgb, var(--ios-line-strong) 40%, transparent); }
+html.dark .focus\:bg-gray-100:focus { background-color: var(--ios-srf-soft); }
+html.dark .focus\:bg-gray-50:focus { background-color: var(--ios-srf-muted); }
+html.dark .focus\:bg-indigo-100:focus { background-color: var(--ios-tint-soft-2); }
+html.dark .focus\:border-gray-300:focus { border-color: var(--ios-line-strong); }
+html.dark .focus\:text-gray-500:focus { color: var(--ios-text-muted); }
+html.dark .focus\:text-gray-700:focus { color: var(--ios-text-2); }
+html.dark .focus\:text-gray-800:focus { color: var(--ios-text); }
+html.dark .focus\:text-indigo-800:focus { color: var(--ios-tint-deep); }
+html.dark .from-amber-50 { --tw-gradient-from: var(--ios-warning-soft); }
+html.dark .from-indigo-50\/70 { --tw-gradient-from: color-mix(in srgb, var(--ios-tint-soft) 70%, transparent); }
+html.dark .from-primary-100 { --tw-gradient-from: var(--ios-tint-soft-2); }
+html.dark .from-slate-50\/90 { --tw-gradient-from: color-mix(in srgb, var(--ios-srf-muted) 90%, transparent); }
+html.dark .group-hover\:from-primary-200:is(:where(.group):hover *) { --tw-gradient-from: var(--ios-tint-soft-3); }
+html.dark .group-hover\:ring-indigo-200:is(:where(.group):hover *) { --tw-ring-color: var(--ios-tint-line); }
+html.dark .group-hover\:text-indigo-500:is(:where(.group):hover *) { color: var(--ios-tint-fg); }
+html.dark .group-hover\:to-violet-200:is(:where(.group):hover *) { --tw-gradient-to: var(--ios-violet-line); }
+html.dark .hover\:bg-gray-100:hover { background-color: var(--ios-srf-soft); }
+html.dark .hover\:bg-gray-50:hover { background-color: var(--ios-srf-muted); }
+html.dark .hover\:bg-indigo-50:hover { background-color: var(--ios-tint-soft); }
+html.dark .hover\:bg-indigo-50\/60:hover { background-color: color-mix(in srgb, var(--ios-tint-soft) 60%, transparent); }
+html.dark .hover\:bg-slate-100:hover { background-color: var(--ios-srf-soft); }
+html.dark .hover\:bg-slate-200:hover { background-color: var(--ios-srf-strong); }
+html.dark .hover\:bg-slate-50:hover { background-color: var(--ios-srf-muted); }
+html.dark .hover\:border-gray-300:hover { border-color: var(--ios-line-strong); }
+html.dark .hover\:border-indigo-200:hover { border-color: var(--ios-tint-line); }
+html.dark .hover\:text-gray-500:hover { color: var(--ios-text-muted); }
+html.dark .hover\:text-gray-700:hover { color: var(--ios-text-2); }
+html.dark .hover\:text-gray-800:hover { color: var(--ios-text); }
+html.dark .hover\:text-gray-900:hover { color: var(--ios-text); }
+html.dark .hover\:text-indigo-600:hover { color: var(--ios-tint-fg); }
+html.dark .hover\:text-indigo-700:hover { color: var(--ios-tint-strong); }
+html.dark .hover\:text-slate-700:hover { color: var(--ios-text-2); }
+html.dark .hover\:text-slate-900:hover { color: var(--ios-text); }
+html.dark .peer-checked\:bg-white:is(:where(.peer):checked ~ *) { background-color: var(--ios-srf-solid); }
+html.dark .peer-checked\:text-primary-600:is(:where(.peer):checked ~ *) { color: var(--ios-tint-fg); }
+html.dark .peer-focus-visible\:ring-primary-400\/50:is(:where(.peer):focus-visible ~ *) { --tw-ring-color: color-mix(in srgb, var(--ios-tint-line) 50%, transparent); }
+html.dark .ring-amber-200 { --tw-ring-color: var(--ios-warning-line); }
+html.dark .ring-amber-200\/70 { --tw-ring-color: color-mix(in srgb, var(--ios-warning-line) 70%, transparent); }
+html.dark .ring-emerald-200 { --tw-ring-color: var(--ios-success-line); }
+html.dark .ring-emerald-200\/70 { --tw-ring-color: color-mix(in srgb, var(--ios-success-line) 70%, transparent); }
+html.dark .ring-gray-300 { --tw-ring-color: var(--ios-line-strong); }
+html.dark .ring-indigo-200\/70 { --tw-ring-color: color-mix(in srgb, var(--ios-tint-line) 70%, transparent); }
+html.dark .ring-orange-200 { --tw-ring-color: var(--ios-warning-line-2); }
+html.dark .ring-rose-200 { --tw-ring-color: var(--ios-danger-line); }
+html.dark .ring-rose-200\/70 { --tw-ring-color: color-mix(in srgb, var(--ios-danger-line) 70%, transparent); }
+html.dark .ring-sky-200 { --tw-ring-color: var(--ios-info-line); }
+html.dark .ring-slate-100 { --tw-ring-color: var(--ios-line-soft); }
+html.dark .ring-slate-200 { --tw-ring-color: var(--ios-line); }
+html.dark .ring-slate-200\/70 { --tw-ring-color: color-mix(in srgb, var(--ios-line) 70%, transparent); }
+html.dark .ring-violet-200 { --tw-ring-color: var(--ios-violet-line); }
+html.dark .ring-violet-200\/70 { --tw-ring-color: color-mix(in srgb, var(--ios-violet-line) 70%, transparent); }
+html.dark .ring-white { --tw-ring-color: var(--ios-line); }
+html.dark .text-amber-600 { color: var(--ios-warning-text-3); }
+html.dark .text-amber-700 { color: var(--ios-warning-text-2); }
+html.dark .text-amber-700\/80 { color: color-mix(in srgb, var(--ios-warning-text-2) 80%, transparent); }
+html.dark .text-amber-800 { color: var(--ios-warning-text); }
+html.dark .text-amber-900 { color: var(--ios-warning-text); }
+html.dark .text-emerald-500 { color: var(--ios-success-text-2); }
+html.dark .text-emerald-600 { color: var(--ios-success-text-2); }
+html.dark .text-emerald-700 { color: var(--ios-success-text); }
+html.dark .text-gray-300 { color: var(--ios-text-ghost); }
+html.dark .text-gray-400 { color: var(--ios-text-faint); }
+html.dark .text-gray-500 { color: var(--ios-text-muted); }
+html.dark .text-gray-600 { color: var(--ios-text-3); }
+html.dark .text-gray-700 { color: var(--ios-text-2); }
+html.dark .text-gray-800 { color: var(--ios-text); }
+html.dark .text-gray-900 { color: var(--ios-text); }
+html.dark .text-indigo-500 { color: var(--ios-tint-fg); }
+html.dark .text-indigo-600 { color: var(--ios-tint-fg); }
+html.dark .text-indigo-700 { color: var(--ios-tint-strong); }
+html.dark .text-orange-700 { color: var(--ios-warning-deep); }
+html.dark .text-primary-500 { color: var(--ios-tint-fg); }
+html.dark .text-primary-600 { color: var(--ios-tint-fg); }
+html.dark .text-rose-600 { color: var(--ios-danger-text); }
+html.dark .text-rose-700 { color: var(--ios-danger-text-2); }
+html.dark .text-rose-700\/80 { color: color-mix(in srgb, var(--ios-danger-text-2) 80%, transparent); }
+html.dark .text-sky-700 { color: var(--ios-info-text); }
+html.dark .text-sky-700\/80 { color: color-mix(in srgb, var(--ios-info-text) 80%, transparent); }
+html.dark .text-slate-300 { color: var(--ios-text-ghost); }
+html.dark .text-slate-400 { color: var(--ios-text-faint); }
+html.dark .text-slate-500 { color: var(--ios-text-muted); }
+html.dark .text-slate-600 { color: var(--ios-text-3); }
+html.dark .text-slate-700 { color: var(--ios-text-2); }
+html.dark .text-slate-800 { color: var(--ios-text); }
+html.dark .text-slate-900 { color: var(--ios-text); }
+html.dark .text-teal-700 { color: var(--ios-success-text); }
+html.dark .text-violet-600 { color: var(--ios-violet); }
+html.dark .text-violet-700 { color: var(--ios-violet-deep); }
+html.dark .text-violet-700\/80 { color: color-mix(in srgb, var(--ios-violet-deep) 80%, transparent); }
+html.dark .to-primary-50 { --tw-gradient-to: var(--ios-tint-soft); }
+html.dark .to-white { --tw-gradient-to: var(--ios-srf-solid); }
+html.dark .via-violet-100 { --tw-gradient-via: var(--ios-violet-soft-2); }
+html.dark .via-white { --tw-gradient-via: var(--ios-srf-solid); }
+
+/* ------------------------------------------------------------------ *
+ * Interruptor de tema
+ *
+ * Dos variantes:
+ * - `--icon`: botón circular de 2.75rem para el encabezado, con el sol y la
+ *   luna cruzándose en el mismo espacio.
+ * - `--row`: fila amplia con título y descripción para el cajón móvil.
+ * ------------------------------------------------------------------ */
+
+.theme-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7rem;
+    border: 1px solid var(--ios-hairline);
+    border-radius: 999px;
+    background-color: var(--ios-glass);
+    color: var(--ios-text-3);
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+        border-color 0.2s ease,
+        background-color 0.2s ease,
+        color 0.2s ease,
+        box-shadow 0.2s ease,
+        transform 0.2s ease;
+}
+
+.theme-toggle:hover {
+    border-color: var(--ios-tint-line);
+    color: var(--ios-tint-fg);
+}
+
+.theme-toggle:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.32);
+}
+
+/* Iconos: sol y luna ocupando el mismo hueco. */
+.theme-toggle__glyphs {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    width: 1.35rem;
+    height: 1.35rem;
+}
+
+.theme-toggle__glyph {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition:
+        opacity 0.28s ease,
+        transform 0.36s cubic-bezier(0.34, 1.35, 0.64, 1);
+}
+
+.theme-toggle__glyph svg {
+    width: 100%;
+    height: 100%;
+}
+
+.theme-toggle__glyph--sun {
+    color: var(--ios-warning-text-3);
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+}
+
+.theme-toggle__glyph--moon {
+    color: var(--ios-tint-fg);
+    opacity: 0;
+    transform: rotate(-70deg) scale(0.5);
+}
+
+html.dark .theme-toggle__glyph--sun {
+    opacity: 0;
+    transform: rotate(70deg) scale(0.5);
+}
+
+html.dark .theme-toggle__glyph--moon {
+    color: #c7d2fe;
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+}
+
+/* Variante del encabezado: solo el icono. */
+.theme-toggle--icon {
+    justify-content: center;
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    overflow: hidden;
+}
+
+.theme-toggle--icon::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(circle at 72% 18%, rgba(129, 140, 248, 0.4), transparent 62%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+}
+
+html.dark .theme-toggle--icon {
+    border-color: rgba(203, 213, 225, 0.18);
+    background-color: rgba(203, 213, 225, 0.08);
+}
+
+html.dark .theme-toggle--icon::after {
+    opacity: 1;
+}
+
+.theme-toggle--icon:hover {
+    background-color: var(--ios-srf-solid);
+    box-shadow: 0 10px 22px -16px rgba(79, 70, 229, 0.95);
+    transform: translateY(-1px);
+}
+
+html.dark .theme-toggle--icon:hover {
+    border-color: rgba(129, 140, 248, 0.5);
+    background-color: rgba(129, 140, 248, 0.16);
+}
+
+/* Variante amplia: fila del cajón móvil sobre fondo oscuro. */
+.theme-toggle--row {
+    justify-content: flex-start;
+    width: 100%;
+    padding: 0.6rem 0.8rem;
+    border-radius: 0.95rem;
+    border-color: rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.04);
+    color: rgba(226, 232, 240, 0.9);
+    text-align: left;
+}
+
+.theme-toggle--row:hover {
+    border-color: rgba(255, 255, 255, 0.16);
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #fff;
+}
+
+.theme-toggle__text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+}
+
+.theme-toggle__title {
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: #f1f5f9;
+}
+
+.theme-toggle__hint {
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: rgba(203, 213, 225, 0.6);
+}
+
+.theme-toggle__title--to-light {
+    display: none;
+}
+
+html.dark .theme-toggle__title--to-dark {
+    display: none;
+}
+
+html.dark .theme-toggle__title--to-light {
+    display: inline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .theme-toggle,
+    .theme-toggle__glyph {
+        transition: none;
+    }
+}

@@ -4,10 +4,10 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import {
     ArrowDown,
     ArrowLeft,
+    ArrowLeftBold,
+    ArrowRightBold,
     Calendar,
-    ChatDotRound,
     Clock,
-    CoffeeCup,
     Delete,
     EditPen,
     MoreFilled,
@@ -31,6 +31,10 @@ const props = defineProps({
         type: Object,
         required: true,
     },
+    navigation: {
+        type: Object,
+        default: () => ({ previous: null, next: null }),
+    },
     days: {
         type: Array,
         default: () => [],
@@ -48,14 +52,6 @@ const props = defineProps({
         default: () => [],
     },
     incidentTypes: {
-        type: Array,
-        default: () => [],
-    },
-    incidentStatuses: {
-        type: Array,
-        default: () => [],
-    },
-    attendanceStatuses: {
         type: Array,
         default: () => [],
     },
@@ -88,14 +84,6 @@ const QUICK_INCIDENTS = {
     },
 };
 
-const STATUS_TYPES = {
-    present: 'success',
-    late: 'warning',
-    absent: 'danger',
-    rest: 'info',
-    holiday: 'primary',
-};
-
 const attendanceList = ref([...props.attendance]);
 const incidentsList = ref([...props.incidents]);
 const summaryState = ref({ ...props.summary });
@@ -118,7 +106,7 @@ const attendanceConflict = ref(null);
 
 const incidentDialogVisible = ref(false);
 const editingIncident = ref(null);
-const incidentPreset = reactive({ type: 'retardo', status: 'pending', user_id: null, date: '' });
+const incidentPreset = reactive({ type: '', user_id: null, date: '' });
 const incidentConflict = ref(null);
 
 const attendanceMap = computed(() => {
@@ -156,12 +144,20 @@ function hasActivity(userId) {
 
 const toleranceMinutes = computed(() => Math.max(0, Number(props.settings?.tolerance_minutes ?? 0)));
 
-function lateTitle(late) {
-    const tolerance = toleranceMinutes.value;
+/**
+ * Hover hint of a late check-in: schedule start, tolerance and elapsed lateness.
+ */
+function lateHint(day) {
+    const record = day.record;
 
-    return late.exceeds
-        ? `Retardo de ${late.label} · fuera de la tolerancia de ${tolerance} min`
-        : `Retardo de ${late.label} · dentro de la tolerancia de ${tolerance} min`;
+    if (!record?.late_exceeds) {
+        return null;
+    }
+
+    const scheduled = record.scheduled_start_label ?? '—';
+    const tolerance = record.tolerance_minutes ?? toleranceMinutes.value;
+
+    return `Entrada ${record.check_in} · horario ${scheduled} · tolerancia ${tolerance} min · retardo de ${record.late_label}`;
 }
 
 const allDatesSelected = computed(() => selectedDates.value.length === props.days.length);
@@ -224,8 +220,6 @@ const employeeRows = computed(() => {
             const days = visibleDays.value.map((day) => {
                 const key = `${user.id}|${day.date}`;
                 const dayIncidents = incidentMap.value.get(key) ?? [];
-                const retardo = dayIncidents.find((incident) => incident.type === 'retardo') ?? null;
-                const lateMinutes = Number(retardo?.minutes ?? 0);
 
                 return {
                     ...day,
@@ -235,15 +229,7 @@ const employeeRows = computed(() => {
                         : false,
                     has_schedule: Boolean(user.has_schedule),
                     record: attendanceMap.value.get(key) ?? null,
-                    retardo,
-                    late: retardo
-                        ? {
-                              minutes: lateMinutes,
-                              label: retardo.minutes_label ?? `${lateMinutes} min`,
-                              exceeds: lateMinutes > toleranceMinutes.value,
-                          }
-                        : null,
-                    incident: dayIncidents.find((incident) => incident.type !== 'retardo') ?? null,
+                    incident: dayIncidents[0] ?? null,
                 };
             });
 
@@ -260,7 +246,7 @@ const employeeRows = computed(() => {
                     overtime_label: formatMinutes(overtime),
                     incidents: days.filter((day) => day.incident).length,
                 },
-                hasActivity: days.some((day) => day.record || day.incident || day.retardo),
+                hasActivity: days.some((day) => day.record || day.incident),
             };
         })
         .filter((row) => !onlyWithActivity.value || row.hasActivity);
@@ -298,7 +284,6 @@ function tone(incident) {
     }
 
     return {
-        retardo: 'amber',
         permiso_con_goce: 'sky',
         permiso_sin_goce: 'orange',
         vacaciones: 'violet',
@@ -324,24 +309,20 @@ function incidentLabel(incident) {
     return incident.status === 'rejected' ? 'Falta injustificada' : 'Falta';
 }
 
-function lateTone(day) {
-    return day.late?.exceeds ? 'rose' : 'amber';
-}
-
 function dayStatus(day) {
     if (day.incident) {
         return { label: incidentLabel(day.incident), tone: tone(day.incident) };
     }
 
     if (day.record) {
-        return {
-            label: day.record.status_label,
-            tone: day.record.status === 'late' ? lateTone(day) : 'emerald',
-        };
-    }
+        if (day.record.late_exceeds) {
+            return { label: 'Retardo', tone: 'amber' };
+        }
 
-    if (day.retardo) {
-        return { label: 'Retardo', tone: lateTone(day) };
+        return {
+            label: day.record.status_label === 'Retardo' ? 'Presente' : day.record.status_label,
+            tone: 'emerald',
+        };
     }
 
     if (!day.has_schedule) {
@@ -474,12 +455,11 @@ function openAttendance(employee, day) {
     attendanceDialogVisible.value = true;
 }
 
-function openIncident(employee, day, incident = null, preset = {}) {
+function openIncident(employee, day, incident = null) {
     editingIncident.value = incident;
     incidentPreset.user_id = employee.id;
     incidentPreset.date = day.date;
-    incidentPreset.type = preset.type ?? 'retardo';
-    incidentPreset.status = preset.status ?? 'pending';
+    incidentPreset.type = incident?.type ?? props.incidentTypes[0]?.value ?? '';
     incidentConflict.value = day.record
         ? `Asistencia ${day.record.check_in ?? '—'} – ${day.record.check_out ?? 'sin salida'}`
         : null;
@@ -501,16 +481,8 @@ async function quickIncident(employee, day, command) {
         return;
     }
 
-    if (day.record || day.retardo) {
-        if (!(await confirmDayRecordsRemoval(day, preset.label))) {
-            return;
-        }
-    }
-
-    let minutes = null;
-
-    if (preset.type === 'retardo') {
-        minutes = 10;
+    if (day.record && !(await confirmDayRecordsRemoval(day, preset.label))) {
+        return;
     }
 
     busyKey.value = day.key;
@@ -520,7 +492,6 @@ async function quickIncident(employee, day, command) {
             user_id: employee.id,
             type: preset.type,
             occurred_on: day.date,
-            minutes,
             reason: null,
             status: preset.status,
         });
@@ -541,45 +512,34 @@ async function quickIncident(employee, day, command) {
 }
 
 /**
- * Records that an absence would remove from the day: the attendance record and/or the retardo.
- *
- * @returns {{existing: string, removed: string}}
+ * Attendance range of the day, described for the confirmation message.
  */
-function dayRecords(day) {
-    const existing = [];
-    const removed = [];
-
-    if (day.record) {
-        const range = day.record.check_in
-            ? `${day.record.check_in} – ${day.record.check_out ?? 'sin salida'}`
-            : 'sin horario';
-
-        existing.push(`un registro de asistencia (${range})`);
-        removed.push('el registro de asistencia');
+function dayRecordLabel(day) {
+    if (!day.record) {
+        return null;
     }
 
-    if (day.retardo) {
-        existing.push(`un retardo de ${day.retardo.minutes_label ?? `${day.retardo.minutes} min`}`);
-        removed.push('el retardo');
-    }
+    const range = day.record.check_in
+        ? `${day.record.check_in} – ${day.record.check_out ?? 'sin salida'}`
+        : 'sin horario';
 
-    return { existing: existing.join(' y '), removed: removed.join(' y ') };
+    return `un registro de asistencia (${range})`;
 }
 
 /**
  * The day holds attendance or an incident, never both: ask before replacing what exists.
  */
 async function confirmDayRecordsRemoval(day, label) {
-    const records = dayRecords(day);
+    const existing = dayRecordLabel(day);
 
-    if (!records.existing) {
+    if (!existing) {
         return true;
     }
 
     try {
         await ElMessageBox.confirm(
-            `Ese día tiene ${records.existing}. Al agregar «${label}» se quitará ${records.removed} del día.`,
-            day.record ? 'Se quitará el registro de asistencia' : 'Se quitará el retardo',
+            `Ese día tiene ${existing}. Al agregar «${label}» se quitará el registro de asistencia del día.`,
+            'Se quitará el registro de asistencia',
             {
                 confirmButtonText: 'Sí, continuar',
                 cancelButtonText: 'Cancelar',
@@ -590,58 +550,6 @@ async function confirmDayRecordsRemoval(day, label) {
         return true;
     } catch (error) {
         return false;
-    }
-}
-
-async function addRetardo(employee, day) {
-    let minutes;
-
-    try {
-        const result = await ElMessageBox.prompt(
-            '¿Cuántos minutos llegó tarde?',
-            `Retardo de ${employee.name}`,
-            {
-                confirmButtonText: 'Guardar',
-                cancelButtonText: 'Cancelar',
-                inputValue: '10',
-                inputPattern: /^\d{1,3}$/,
-                inputErrorMessage: 'Escribe solo números (minutos).',
-            },
-        );
-
-        minutes = Number(result.value);
-    } catch (error) {
-        return;
-    }
-
-    busyKey.value = day.key;
-
-    try {
-        const response = await sendJson(props.urls.incidentStore, 'POST', {
-            user_id: employee.id,
-            type: 'retardo',
-            occurred_on: day.date,
-            minutes,
-            reason: null,
-            status: 'pending',
-        });
-
-        if (!response.ok) {
-            ElMessage.error(errorMessage(response, 'No se pudo registrar el retardo.'));
-
-            return;
-        }
-
-        await refresh();
-        ElMessage.success(
-            minutes > toleranceMinutes.value
-                ? `Retardo de ${minutes} min registrado · fuera de la tolerancia de ${toleranceMinutes.value} min.`
-                : `Retardo de ${minutes} min registrado.`,
-        );
-    } catch (error) {
-        ElMessage.error('No se pudo conectar con el servidor.');
-    } finally {
-        busyKey.value = null;
     }
 }
 
@@ -677,9 +585,6 @@ function handleCommand(command, employee, day) {
         case 'attendance':
             openAttendance(employee, day);
             break;
-        case 'retardo':
-            addRetardo(employee, day);
-            break;
         case 'falta-justificada':
         case 'falta-injustificada':
         case 'vacaciones':
@@ -690,14 +595,8 @@ function handleCommand(command, employee, day) {
         case 'incapacidad-general':
             quickIncident(employee, day, command);
             break;
-        case 'incident':
-            openIncident(employee, day);
-            break;
         case 'edit-incident':
             openIncident(employee, day, day.incident);
-            break;
-        case 'remove-retardo':
-            removeIncident(day.retardo, `Retardo de ${day.retardo.minutes_label}`);
             break;
         case 'remove-incident':
             removeIncident(day.incident, incidentLabel(day.incident));
@@ -710,8 +609,7 @@ function openNewIncident() {
     incidentConflict.value = null;
     incidentPreset.user_id = props.users[0]?.id ?? null;
     incidentPreset.date = today.value;
-    incidentPreset.type = 'retardo';
-    incidentPreset.status = 'pending';
+    incidentPreset.type = props.incidentTypes[0]?.value ?? '';
     incidentDialogVisible.value = true;
 }
 </script>
@@ -719,12 +617,12 @@ function openNewIncident() {
 <template>
     <div class="period-detail">
         <a class="back" :href="urls.index">
-            <el-icon :size="15"><ArrowLeft /></el-icon>
+            <span class="back__icon"><el-icon :size="13"><ArrowLeft /></el-icon></span>
             Volver a periodos de nómina
         </a>
 
         <section class="hero">
-            <div class="hero__glow"></div>
+            <span class="hero__accent"></span>
 
             <div class="hero__body">
                 <p class="hero__eyebrow">
@@ -757,6 +655,45 @@ function openNewIncident() {
                         tolerancia {{ settings.tolerance_label }}
                     </span>
                 </div>
+            </div>
+
+            <div class="hero__aside">
+                <div v-if="navigation.previous" class="pager" role="group" aria-label="Cambiar de periodo de nómina">
+                    <el-tooltip
+                        :content="`Periodo anterior · ${navigation.previous.label}`"
+                        placement="bottom"
+                        :show-after="150"
+                        :hide-after="0"
+                    >
+                        <a
+                            class="pager__btn"
+                            :href="navigation.previous.url"
+                            :aria-label="`Ir al periodo anterior: ${navigation.previous.label}`"
+                        >
+                            <el-icon :size="14"><ArrowLeftBold /></el-icon>
+                        </a>
+                    </el-tooltip>
+
+                    <el-tooltip
+                        :content="`Periodo siguiente · ${navigation.next.label}`"
+                        placement="bottom"
+                        :show-after="150"
+                        :hide-after="0"
+                    >
+                        <a
+                            class="pager__btn"
+                            :href="navigation.next.url"
+                            :aria-label="`Ir al periodo siguiente: ${navigation.next.label}`"
+                        >
+                            <el-icon :size="14"><ArrowRightBold /></el-icon>
+                        </a>
+                    </el-tooltip>
+                </div>
+
+                <span class="hero__days">
+                    <strong>{{ period.days }}</strong>
+                    <span>días</span>
+                </span>
             </div>
         </section>
 
@@ -817,11 +754,12 @@ function openNewIncident() {
                     <div>
                         <p class="summary__value">{{ summaryState.incidents_count }}</p>
                         <p class="summary__label">
-                            Incidencias · {{ summaryState.retardos_count }}
-                            {{ summaryState.retardos_count === 1 ? 'retardo' : 'retardos' }}
+                            {{ summaryState.incidents_count === 1 ? 'Incidencia' : 'Incidencias' }}
                         </p>
-                        <p v-if="summaryState.retardos_over_tolerance" class="summary__note">
-                            {{ summaryState.retardos_over_tolerance }} fuera de tolerancia
+                        <p v-if="summaryState.retardos_count" class="summary__note">
+                            {{ summaryState.retardos_count }}
+                            {{ summaryState.retardos_count === 1 ? 'retardo' : 'retardos' }} fuera de tolerancia ·
+                            {{ summaryState.late_label }}
                         </p>
                     </div>
                 </div>
@@ -831,8 +769,8 @@ function openNewIncident() {
         <div class="toolbar">
             <el-input
                 v-model="search"
-                class="toolbar__search"
-                placeholder="Buscar empleado"
+                class="toolbar__search el-field-island"
+                placeholder="Buscar por nombre, número o puesto"
                 clearable
                 :prefix-icon="Search"
             />
@@ -841,13 +779,13 @@ function openNewIncident() {
                 <el-popover
                     trigger="click"
                     placement="bottom-start"
-                    width="min(300px, calc(100vw - 24px))"
-                    popper-class="days-popper"
+                    width="min(320px, calc(100vw - 24px))"
+                    popper-class="ios-pop"
                 >
                     <template #reference>
                         <button
                             type="button"
-                            class="filter-btn"
+                            class="ios-button ios-button--secondary ios-button--sm filter-btn"
                             :class="{ 'filter-btn--active': !allDatesSelected }"
                             :aria-label="`Filtrar días: ${dayFilterLabel}`"
                         >
@@ -900,7 +838,7 @@ function openNewIncident() {
                 </el-popover>
 
                 <a
-                    class="toolbar__prenomina"
+                    class="ios-button ios-button--secondary ios-button--sm toolbar__prenomina"
                     :href="prenominaUrl"
                     target="_blank"
                     rel="noopener"
@@ -924,11 +862,26 @@ function openNewIncident() {
                     <span class="sync__label">{{ syncLabel }}</span>
                 </span>
 
-                <el-button type="primary" :icon="Plus" @click="openNewIncident">
+                <button type="button" class="ios-button ios-button--primary toolbar__new" @click="openNewIncident">
+                    <el-icon :size="15"><Plus /></el-icon>
                     <span class="btn-label btn-label--full">Nueva incidencia</span>
                     <span class="btn-label btn-label--short">Incidencia</span>
-                </el-button>
+                </button>
             </div>
+        </div>
+
+        <div class="legend">
+            <span class="legend__title">Guía rápida</span>
+            <span class="legend__item"><i class="legend__dot legend__dot--emerald"></i>Asistencia registrada</span>
+            <span class="legend__item">
+                <i class="legend__dot legend__dot--amber"></i>Entrada en ámbar: retardo fuera de tolerancia
+            </span>
+            <span class="legend__item"><i class="legend__dot legend__dot--violet"></i>Incidencia del día</span>
+            <span class="legend__item"><i class="legend__dot legend__dot--slate"></i>Descanso o sin registro</span>
+            <span class="legend__hint">
+                Pasa el cursor sobre una entrada en ámbar para ver el horario, la tolerancia y los minutos de
+                retardo. Usa el menú «···» de cada día para registrar asistencia o incidencias.
+            </span>
         </div>
 
         <div v-if="employeeRows.length" class="employees">
@@ -997,26 +950,28 @@ function openNewIncident() {
                             </template>
 
                             <template v-else>
-                                <span class="cell cell--time">
-                                    <template v-if="day.record?.check_in">{{ day.record.check_in }}</template>
-                                    <template v-else-if="!day.late">—</template>
-                                    <small
-                                        v-if="day.late"
-                                        class="cell__tag"
-                                        :class="{ 'cell__tag--over': day.late.exceeds }"
-                                        :title="lateTitle(day.late)"
-                                    >
-                                        +{{ day.late.label }}
-                                    </small>
+                                <span
+                                    class="cell cell--time cell--entry"
+                                    :class="{
+                                        'cell--late': day.record?.late_exceeds,
+                                        'cell--empty': !day.record?.check_in,
+                                    }"
+                                    :title="lateHint(day)"
+                                >
+                                    {{ day.record?.check_in ?? '—' }}
                                 </span>
 
-                                <span class="cell cell--time">
+                                <span class="cell cell--time" :class="{ 'cell--empty': !day.record?.meal_out }">
                                     {{ day.record?.meal_out ?? '—' }} – {{ day.record?.meal_in ?? '—' }}
                                 </span>
 
-                                <span class="cell cell--time">{{ day.record?.check_out ?? '—' }}</span>
+                                <span class="cell cell--time" :class="{ 'cell--empty': !day.record?.check_out }">
+                                    {{ day.record?.check_out ?? '—' }}
+                                </span>
 
-                                <span class="cell cell--time">{{ day.record?.worked_label ?? '—' }}</span>
+                                <span class="cell cell--time" :class="{ 'cell--empty': !day.record?.worked_label }">
+                                    {{ day.record?.worked_label ?? '—' }}
+                                </span>
 
                                 <span class="cell cell--time">
                                     <span v-if="day.record?.has_overtime" class="cell__extra">
@@ -1031,7 +986,7 @@ function openNewIncident() {
                                     </span>
                                 </span>
 
-                                <span v-if="day.record || day.late" class="cell cell--info">
+                                <span class="cell cell--info">
                                     <template v-if="day.record">
                                         <span class="cell--info-times">
                                             {{ day.record.check_in ?? '—' }} – {{ day.record.check_out ?? '—' }}
@@ -1042,14 +997,10 @@ function openNewIncident() {
                                         <span v-if="day.record.has_overtime" class="cell__extra">
                                             +{{ day.record.overtime_label }}
                                         </span>
+                                        <span v-if="day.record.late_exceeds" class="cell__tag">
+                                            {{ day.record.late_label }} de retardo
+                                        </span>
                                     </template>
-                                    <span
-                                        v-if="day.late"
-                                        class="cell__tag"
-                                        :class="{ 'cell__tag--over': day.late.exceeds }"
-                                    >
-                                        {{ day.late.label }} de retardo
-                                    </span>
                                 </span>
                             </template>
 
@@ -1057,6 +1008,7 @@ function openNewIncident() {
                                 <el-dropdown
                                     trigger="click"
                                     placement="bottom-end"
+                                    popper-class="ios-menu"
                                     :teleported="true"
                                     @command="(command) => handleCommand(command, row.user, day)"
                                 >
@@ -1075,57 +1027,46 @@ function openNewIncident() {
                                                 {{ day.record ? 'Editar asistencia' : 'Registrar asistencia' }}
                                             </el-dropdown-item>
 
-                                            <el-dropdown-item
-                                                v-if="!day.retardo && !day.incident"
-                                                command="retardo"
-                                                :icon="Timer"
-                                            >
-                                                Agregar retardo
-                                            </el-dropdown-item>
-                                            <el-dropdown-item v-else-if="day.retardo" command="remove-retardo" :icon="Delete">
-                                                Quitar retardo
-                                            </el-dropdown-item>
+                                            <template v-if="!day.incident">
+                                                <el-dropdown-item disabled class="ios-menu-label">Faltas</el-dropdown-item>
+                                                <el-dropdown-item command="falta-injustificada" :icon="Warning">
+                                                    Falta injustificada
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="falta-justificada">
+                                                    Falta justificada
+                                                </el-dropdown-item>
 
-                                            <el-dropdown-item
-                                                v-if="!day.incident"
-                                                command="falta-injustificada"
-                                                divided
-                                                :icon="Warning"
-                                            >
-                                                Falta injustificada
-                                            </el-dropdown-item>
-                                            <el-dropdown-item v-if="!day.incident" command="falta-justificada">
-                                                Falta justificada
-                                            </el-dropdown-item>
-                                            <el-dropdown-item v-if="!day.incident" command="vacaciones">
-                                                Vacaciones
-                                            </el-dropdown-item>
-                                            <el-dropdown-item v-if="!day.incident" command="descanso">
-                                                Día de descanso
-                                            </el-dropdown-item>
-                                            <el-dropdown-item v-if="!day.incident" command="permiso-con-goce">
-                                                Permiso con goce
-                                            </el-dropdown-item>
-                                            <el-dropdown-item v-if="!day.incident" command="permiso-sin-goce">
-                                                Permiso sin goce
-                                            </el-dropdown-item>
-                                            <el-dropdown-item v-if="!day.incident" command="incapacidad-laboral">
-                                                Incapacidad laboral
-                                            </el-dropdown-item>
-                                            <el-dropdown-item v-if="!day.incident" command="incapacidad-general">
-                                                Incapacidad general
-                                            </el-dropdown-item>
+                                                <el-dropdown-item disabled class="ios-menu-label">
+                                                    Permisos y vacaciones
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="permiso-con-goce">
+                                                    Permiso con goce
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="permiso-sin-goce">
+                                                    Permiso sin goce
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="vacaciones">Vacaciones</el-dropdown-item>
+                                                <el-dropdown-item command="descanso">Día de descanso</el-dropdown-item>
 
-                                            <el-dropdown-item v-if="!day.incident" command="incident" :icon="ChatDotRound">
-                                                Otra incidencia…
-                                            </el-dropdown-item>
+                                                <el-dropdown-item disabled class="ios-menu-label">
+                                                    Incapacidades
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="incapacidad-laboral">
+                                                    Incapacidad laboral
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="incapacidad-general">
+                                                    Incapacidad general
+                                                </el-dropdown-item>
+                                            </template>
 
-                                            <el-dropdown-item v-if="day.incident" command="edit-incident" divided :icon="EditPen">
-                                                Editar incidencia
-                                            </el-dropdown-item>
-                                            <el-dropdown-item v-if="day.incident" command="remove-incident" :icon="Delete">
-                                                Quitar incidencia
-                                            </el-dropdown-item>
+                                            <template v-else>
+                                                <el-dropdown-item command="edit-incident" divided :icon="EditPen">
+                                                    Editar incidencia
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="remove-incident" :icon="Delete">
+                                                    Quitar incidencia
+                                                </el-dropdown-item>
+                                            </template>
                                         </el-dropdown-menu>
                                     </template>
                                 </el-dropdown>
@@ -1142,7 +1083,6 @@ function openNewIncident() {
             v-model="attendanceDialogVisible"
             :record="editingRecord"
             :users="users"
-            :statuses="attendanceStatuses"
             :default-date="attendancePreset.date"
             :default-user-id="attendancePreset.user_id"
             :conflict-label="attendanceConflict"
@@ -1155,9 +1095,7 @@ function openNewIncident() {
             :incident="editingIncident"
             :users="users"
             :types="incidentTypes"
-            :statuses="incidentStatuses"
             :preset-type="incidentPreset.type"
-            :preset-status="incidentPreset.status"
             :default-date="incidentPreset.date"
             :default-user-id="incidentPreset.user_id"
             :conflict-label="incidentConflict"
@@ -1177,17 +1115,41 @@ function openNewIncident() {
 .back {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.45rem;
     width: fit-content;
-    font-size: 0.8rem;
+    padding: 0.35rem 0.85rem 0.35rem 0.4rem;
+    border: 1px solid var(--ios-hairline);
+    border-radius: 999px;
+    background-color: var(--ios-glass);
+    font-size: 0.78rem;
     font-weight: 600;
-    color: #64748b;
+    color: var(--ios-text-muted);
     text-decoration: none;
-    transition: color 0.15s ease;
+    box-shadow: 0 10px 22px -24px rgba(15, 23, 42, 0.5);
+    transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.back__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 999px;
+    background-color: var(--ios-srf-soft);
+    color: var(--ios-text-3);
+    transition: background-color 0.16s ease, color 0.16s ease;
 }
 
 .back:hover {
-    color: #4338ca;
+    border-color: var(--ios-tint-line);
+    background-color: var(--ios-srf-solid);
+    color: var(--ios-tint-strong);
+}
+
+.back:hover .back__icon {
+    background-color: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
 }
 
 /* Hero */
@@ -1199,24 +1161,21 @@ function openNewIncident() {
     justify-content: space-between;
     gap: 18px;
     overflow: hidden;
-    padding: 22px 24px;
-    border-radius: 20px;
-    background:
-        radial-gradient(120% 140% at 0% 0%, rgba(129, 140, 248, 0.35) 0%, rgba(67, 56, 202, 0) 55%),
-        linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #4338ca 100%);
-    color: #eef2ff;
-    box-shadow: 0 28px 50px -34px rgba(49, 46, 129, 0.85);
+    padding: 20px 22px 20px 26px;
+    border: 1px solid var(--ios-hairline);
+    border-radius: var(--ios-radius-card);
+    background: linear-gradient(180deg, var(--ios-srf-solid) 0%, var(--ios-srf-tint) 100%);
+    box-shadow: 0 18px 36px -32px rgba(15, 23, 42, 0.5);
 }
 
-.hero__glow {
+.hero__accent {
     position: absolute;
-    top: -70px;
-    right: -40px;
-    width: 220px;
-    height: 220px;
+    top: 18px;
+    bottom: 18px;
+    left: 10px;
+    width: 3px;
     border-radius: 999px;
-    background: rgba(129, 140, 248, 0.35);
-    filter: blur(50px);
+    background: linear-gradient(180deg, var(--ios-tint-bright) 0%, var(--ios-accent-deep) 100%);
 }
 
 .hero__body {
@@ -1235,31 +1194,31 @@ function openNewIncident() {
     font-weight: 600;
     letter-spacing: 0.1em;
     text-transform: uppercase;
-    color: #c7d2fe;
+    color: var(--ios-text-faint);
 }
 
 .hero__chip {
     padding: 2px 9px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.16);
+    background-color: var(--ios-srf-soft);
     font-size: 0.64rem;
     letter-spacing: 0.06em;
-    color: #e0e7ff;
+    color: var(--ios-text-3);
 }
 
 .hero__chip--open {
-    background: #34d399;
-    color: #064e3b;
+    background-color: var(--ios-success-soft);
+    color: var(--ios-success-text);
 }
 
 .hero__chip--closed {
-    background: rgba(255, 255, 255, 0.18);
-    color: #e2e8f0;
+    background-color: var(--ios-srf-soft);
+    color: var(--ios-text-3);
 }
 
 .hero__chip--upcoming {
-    background: #fbbf24;
-    color: #78350f;
+    background-color: var(--ios-warning-soft);
+    color: var(--ios-warning-text-2);
 }
 
 .hero__title {
@@ -1268,18 +1227,18 @@ function openNewIncident() {
     line-height: 1.2;
     font-weight: 650;
     letter-spacing: -0.01em;
-    color: #fff;
+    color: var(--ios-text);
 }
 
 .hero__meta {
     margin: 4px 0 0;
     font-size: 0.82rem;
-    color: #c7d2fe;
+    color: var(--ios-text-muted);
 }
 
 .hero__dot {
     margin: 0 4px;
-    color: rgba(255, 255, 255, 0.45);
+    color: var(--ios-text-ghost);
 }
 
 .hero__meta-days {
@@ -1298,25 +1257,87 @@ function openNewIncident() {
     align-items: center;
     gap: 6px;
     padding: 4px 10px;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.12);
+    background-color: var(--ios-srf-muted);
     font-size: 0.72rem;
-    color: #e0e7ff;
+    color: var(--ios-text-3);
 }
 
-.hero__actions {
+.fact .el-icon {
+    color: var(--ios-text-faint);
+}
+
+.hero__aside {
     position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
     flex-shrink: 0;
 }
 
-.hero__actions :deep(.el-button--primary) {
-    --el-button-bg-color: #ffffff;
-    --el-button-border-color: #ffffff;
-    --el-button-text-color: #3730a3;
-    --el-button-hover-bg-color: #eef2ff;
-    --el-button-hover-border-color: #eef2ff;
-    --el-button-hover-text-color: #312e81;
+/* Flechas para moverse entre periodos */
+.pager {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--ios-line-soft);
+    border-radius: 999px;
+    background-color: var(--ios-srf-muted);
+}
+
+.pager__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    color: var(--ios-text-faint);
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.pager__btn:hover {
+    background-color: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
+}
+
+.pager__btn:active {
+    transform: scale(0.93);
+}
+
+.pager__btn:focus-visible {
+    outline: none;
+    color: var(--ios-tint-strong);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
+}
+
+.hero__days {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    min-width: 66px;
+    padding: 9px 14px;
+    border-radius: 14px;
+    background-color: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
+}
+
+.hero__days strong {
+    font-size: 1.22rem;
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.hero__days span {
+    font-size: 0.6rem;
     font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--ios-tint-fg);
 }
 
 /* Resumen */
@@ -1333,9 +1354,9 @@ function openNewIncident() {
     gap: 10px;
     width: 100%;
     padding: 9px 12px;
-    border: 1px solid #e6eaf2;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 14px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     text-align: left;
     cursor: pointer;
     box-shadow: 0 14px 26px -28px rgba(15, 23, 42, 0.5);
@@ -1352,10 +1373,10 @@ function openNewIncident() {
 .stats__chip {
     padding: 3px 8px;
     border-radius: 999px;
-    background: #eef2ff;
+    background: var(--ios-tint-soft);
     font-size: 0.68rem;
     font-weight: 500;
-    color: #3730a3;
+    color: var(--ios-tint-deep);
     white-space: nowrap;
 }
 
@@ -1370,7 +1391,7 @@ function openNewIncident() {
     flex-shrink: 0;
     font-size: 0.68rem;
     font-weight: 650;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 .stats__chevron {
@@ -1392,9 +1413,9 @@ function openNewIncident() {
     align-items: center;
     gap: 12px;
     padding: 14px 16px;
-    border: 1px solid #e6eaf2;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 16px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
 }
 
@@ -1409,43 +1430,43 @@ function openNewIncident() {
 }
 
 .summary__icon--indigo {
-    background: #eef2ff;
-    color: #4f46e5;
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-fg);
 }
 
 .summary__icon--emerald {
-    background: #ecfdf5;
-    color: #059669;
+    background: var(--ios-success-soft);
+    color: var(--ios-success-text-2);
 }
 
 .summary__icon--violet {
-    background: #f5f3ff;
-    color: #7c3aed;
+    background: var(--ios-violet-soft);
+    color: var(--ios-violet);
 }
 
 .summary__icon--amber {
-    background: #fffbeb;
-    color: #b45309;
+    background: var(--ios-warning-soft);
+    color: var(--ios-warning-text-2);
 }
 
 .summary__value {
     margin: 0;
     font-size: 1.15rem;
     font-weight: 700;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .summary__label {
     margin: 0;
     font-size: 0.74rem;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 .summary__note {
     margin: 2px 0 0;
     font-size: 0.66rem;
     font-weight: 700;
-    color: #be123c;
+    color: var(--ios-danger-text-2);
 }
 
 /* Toolbar */
@@ -1457,7 +1478,7 @@ function openNewIncident() {
 }
 
 .toolbar__search {
-    width: min(300px, 100%);
+    width: min(340px, 100%);
 }
 
 .toolbar__actions {
@@ -1479,10 +1500,10 @@ function openNewIncident() {
     gap: 6px;
     padding: 5px 10px;
     border-radius: 999px;
-    background: #ecfdf5;
+    background: var(--ios-success-soft);
     font-size: 0.7rem;
     font-weight: 600;
-    color: #047857;
+    color: var(--ios-success-text);
     white-space: nowrap;
 }
 
@@ -1491,29 +1512,29 @@ function openNewIncident() {
     height: 6px;
     flex-shrink: 0;
     border-radius: 999px;
-    background: #10b981;
+    background: var(--ios-success);
     box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6);
     animation: sync-pulse 2.4s ease-out infinite;
 }
 
 .sync--busy {
-    background: #eef2ff;
-    color: #4338ca;
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
 }
 
 .sync--busy .sync__dot {
-    background: #6366f1;
+    background: var(--ios-accent-from);
     box-shadow: none;
     animation: sync-blink 1s ease-in-out infinite;
 }
 
 .sync--error {
-    background: #fff1f2;
-    color: #be123c;
+    background: var(--ios-danger-soft);
+    color: var(--ios-danger-text-2);
 }
 
 .sync--error .sync__dot {
-    background: #f43f5e;
+    background: var(--ios-danger);
     box-shadow: none;
     animation: none;
 }
@@ -1544,54 +1565,105 @@ function openNewIncident() {
 }
 
 .filter-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 11px;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    background: #fff;
-    font: inherit;
-    font-size: 0.78rem;
+    max-width: 100%;
+    padding: 0.5rem 0.8rem;
+    font-size: 0.76rem;
     font-weight: 600;
-    color: #475569;
-    cursor: pointer;
-    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    color: var(--ios-text-3);
+}
+
+.filter-btn__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .filter-btn:hover {
-    border-color: #c7d2fe;
-    color: #4338ca;
+    color: var(--ios-tint-strong);
 }
 
 .filter-btn--active {
-    border-color: #c7d2fe;
-    background: #eef2ff;
-    color: #4338ca;
+    border-color: var(--ios-tint-line);
+    background-color: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
 }
 
 .filter-btn__chevron {
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .toolbar__prenomina {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 12px;
-    border: 1px solid #c7d2fe;
-    border-radius: 10px;
-    background: #eef2ff;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: #4338ca;
-    text-decoration: none;
-    transition: background 0.15s ease, border-color 0.15s ease;
+    padding: 0.5rem 0.85rem;
+    font-size: 0.76rem;
 }
 
-.toolbar__prenomina:hover {
-    border-color: #a5b4fc;
-    background: #e0e7ff;
+.toolbar__new {
+    padding: 0.55rem 1rem;
+    font-size: 0.8rem;
+    line-height: 1.15;
+}
+
+/* Leyenda de estados */
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+    padding: 0.6rem 0.85rem;
+    border: 1px solid var(--ios-hairline);
+    border-radius: 1rem;
+    background-color: var(--ios-glass-soft);
+}
+
+.legend__title {
+    font-size: 0.64rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ios-text-faint);
+}
+
+.legend__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--ios-text-muted);
+}
+
+.legend__dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    flex-shrink: 0;
+    border-radius: 999px;
+}
+
+.legend__dot--emerald {
+    background-color: var(--ios-success);
+}
+
+.legend__dot--amber {
+    background-color: var(--ios-warning);
+}
+
+.legend__dot--rose {
+    background-color: var(--ios-danger);
+}
+
+.legend__dot--violet {
+    background-color: var(--ios-violet-bright);
+}
+
+.legend__dot--slate {
+    background-color: var(--ios-srf-stronger);
+}
+
+.legend__hint {
+    flex: 1 1 100%;
+    font-size: 0.7rem;
+    color: var(--ios-text-faint);
 }
 
 /* Panel de días */
@@ -1612,7 +1684,7 @@ function openNewIncident() {
     margin: 0;
     font-size: 0.8rem;
     font-weight: 650;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .days-panel__all {
@@ -1621,12 +1693,12 @@ function openNewIncident() {
     font: inherit;
     font-size: 0.72rem;
     font-weight: 600;
-    color: #4f46e5;
+    color: var(--ios-tint-fg);
     cursor: pointer;
 }
 
 .days-panel__all:disabled {
-    color: #cbd5e1;
+    color: var(--ios-text-ghost);
     cursor: default;
 }
 
@@ -1642,11 +1714,11 @@ function openNewIncident() {
     align-items: center;
     gap: 1px;
     padding: 5px 0;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--ios-line);
     border-radius: 9px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     font: inherit;
-    color: #64748b;
+    color: var(--ios-text-muted);
     cursor: pointer;
     transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
@@ -1661,17 +1733,17 @@ function openNewIncident() {
 .day-chip__number {
     font-size: 0.78rem;
     font-weight: 700;
-    color: #334155;
+    color: var(--ios-text-2);
 }
 
 .day-chip:hover {
-    border-color: #c7d2fe;
+    border-color: var(--ios-tint-line);
 }
 
 .day-chip--active {
-    border-color: #6366f1;
-    background: #6366f1;
-    color: #e0e7ff;
+    border-color: var(--ios-accent-from);
+    background: var(--ios-accent-from);
+    color: var(--ios-on-tint);
 }
 
 .day-chip--active .day-chip__number {
@@ -1679,7 +1751,7 @@ function openNewIncident() {
 }
 
 .day-chip--today:not(.day-chip--active) {
-    border-color: #fbbf24;
+    border-color: var(--ios-warning-line-3);
 }
 
 .days-panel__switch {
@@ -1688,14 +1760,14 @@ function openNewIncident() {
     gap: 8px;
     font-size: 0.74rem;
     font-weight: 500;
-    color: #475569;
+    color: var(--ios-text-3);
     cursor: pointer;
 }
 
 .days-panel__hint {
     margin: 0;
     font-size: 0.68rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .btn-label--short {
@@ -1710,10 +1782,10 @@ function openNewIncident() {
 }
 
 .employee {
-    border: 1px solid #e2e8f0;
-    border-radius: 18px;
-    background: #fff;
-    box-shadow: 0 20px 45px -40px rgba(15, 23, 42, 0.45);
+    border: 1px solid var(--ios-card-line);
+    border-radius: var(--ios-radius-card);
+    background-color: var(--ios-glass);
+    box-shadow: 0 24px 50px -40px rgba(15, 23, 42, 0.5);
     overflow: hidden;
 }
 
@@ -1722,14 +1794,14 @@ function openNewIncident() {
     align-items: center;
     gap: 12px;
     padding: 14px 16px;
-    border-bottom: 1px solid #eef2f7;
-    background: #fbfdff;
+    border-bottom: 1px solid var(--ios-hairline);
+    background-image: linear-gradient(180deg, var(--ios-glass-soft), var(--ios-card-line));
 }
 
 .employee__avatar {
     flex-shrink: 0;
-    background: #e0e7ff;
-    color: #4338ca;
+    background: var(--ios-tint-soft-2);
+    color: var(--ios-tint-strong);
     font-weight: 600;
 }
 
@@ -1742,23 +1814,23 @@ function openNewIncident() {
     margin: 0;
     font-size: 0.9rem;
     font-weight: 650;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .employee__badge {
     margin-left: 6px;
     padding: 1px 7px;
     border-radius: 999px;
-    background: #f1f5f9;
+    background: var(--ios-srf-soft);
     font-size: 0.62rem;
     font-weight: 700;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 .employee__meta {
     margin: 2px 0 0;
     font-size: 0.74rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .employee__totals {
@@ -1766,19 +1838,19 @@ function openNewIncident() {
     flex-wrap: wrap;
     gap: 6px;
     font-size: 0.7rem;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 .employee__totals span {
     padding: 3px 9px;
     border-radius: 999px;
-    background: #f1f5f9;
+    background: var(--ios-srf-soft);
     white-space: nowrap;
 }
 
 .employee__extra {
-    background: #ecfdf5 !important;
-    color: #047857;
+    background: var(--ios-success-soft) !important;
+    color: var(--ios-success-text);
     font-weight: 600;
 }
 
@@ -1808,14 +1880,14 @@ function openNewIncident() {
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #94a3b8;
-    background: #f8fafc;
-    border-bottom: 1px solid #eef2f7;
+    color: var(--ios-text-faint);
+    background-color: var(--ios-srf-muted);
+    border-bottom: 1px solid var(--ios-hairline);
 }
 
 .grid__row {
-    border-bottom: 1px solid #f4f7fb;
-    transition: background 0.15s ease;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    transition: background-color 0.15s ease;
 }
 
 .grid__row:last-child {
@@ -1823,19 +1895,19 @@ function openNewIncident() {
 }
 
 .grid__row:hover {
-    background: #fbfdff;
+    background: var(--ios-srf-tint);
 }
 
 .grid__row--today {
-    background: #eef2ff;
+    background: var(--ios-tint-soft);
 }
 
 .grid__row--today:hover {
-    background: #e6ebff;
+    background: var(--ios-tint-soft-3);
 }
 
 .grid__row--rest {
-    background: #fcfdff;
+    background: var(--ios-srf-tint);
 }
 
 .grid__row--future {
@@ -1844,8 +1916,8 @@ function openNewIncident() {
 
 .cell {
     min-width: 0;
-    font-size: 0.8rem;
-    color: #1e293b;
+    font-size: 0.82rem;
+    color: var(--ios-text-deep);
 }
 
 .cell--date {
@@ -1856,43 +1928,59 @@ function openNewIncident() {
 
 .cell--date strong {
     font-size: 0.88rem;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .cell--date small {
     font-size: 0.68rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .cell--time {
     font-variant-numeric: tabular-nums;
-    color: #334155;
+    font-weight: 600;
+    letter-spacing: 0.005em;
+    color: var(--ios-text);
+}
+
+/* Las horas ya capturadas se leen más que los guiones de los huecos vacíos. */
+.cell--empty {
+    font-weight: 500;
+    color: var(--ios-text-ghost);
+}
+
+.cell--entry {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+/* Retardo fuera de la tolerancia: la entrada se marca en ámbar. */
+.cell--late {
+    color: var(--ios-warning-text-2);
+    font-weight: 700;
+    cursor: help;
 }
 
 .cell__tag {
     margin-left: 5px;
     padding: 1px 6px;
     border-radius: 999px;
-    background: #fef3c7;
+    background: var(--ios-warning-soft-2);
     font-size: 0.62rem;
     font-weight: 700;
-    color: #92400e;
-}
-
-.cell__tag--over {
-    background: #ffe4e6;
-    color: #9f1239;
+    color: var(--ios-warning-text);
 }
 
 .cell__extra {
     padding: 1px 7px;
     border-radius: 999px;
-    background: #ecfdf5;
+    background: var(--ios-success-soft);
     font-size: 0.7rem;
     font-weight: 700;
-    color: #047857;
+    color: var(--ios-success-text);
 }
 
 .cell--band {
@@ -1924,43 +2012,43 @@ function openNewIncident() {
 }
 
 .band--amber {
-    background: #fef3c7;
-    color: #92400e;
+    background: var(--ios-warning-soft-2);
+    color: var(--ios-warning-text);
 }
 
 .band--rose {
-    background: #ffe4e6;
-    color: #9f1239;
+    background: var(--ios-danger-soft-2);
+    color: var(--ios-danger-text-3);
 }
 
 .band--violet {
-    background: #ede9fe;
-    color: #5b21b6;
+    background: var(--ios-violet-soft-2);
+    color: var(--ios-violet-deepest);
 }
 
 .band--sky {
-    background: #e0f2fe;
-    color: #075985;
+    background: var(--ios-info-soft-2);
+    color: var(--ios-info-text-2);
 }
 
 .band--orange {
-    background: #ffedd5;
-    color: #9a3412;
+    background: var(--ios-warning-soft-4);
+    color: var(--ios-warning-deep);
 }
 
 .band--teal {
-    background: #ccfbf1;
-    color: #115e59;
+    background: var(--ios-success-soft-2);
+    color: var(--ios-success-deep-2);
 }
 
 .band--emerald {
-    background: #d1fae5;
-    color: #065f46;
+    background: var(--ios-success-soft-2);
+    color: var(--ios-success-deep);
 }
 
 .band--slate {
-    background: #f1f5f9;
-    color: #475569;
+    background: var(--ios-srf-soft);
+    color: var(--ios-text-3);
 }
 
 .pill {
@@ -1974,43 +2062,43 @@ function openNewIncident() {
 }
 
 .pill--emerald {
-    background: #ecfdf5;
-    color: #047857;
+    background: var(--ios-success-soft);
+    color: var(--ios-success-text);
 }
 
 .pill--amber {
-    background: #fef3c7;
-    color: #92400e;
+    background: var(--ios-warning-soft-2);
+    color: var(--ios-warning-text);
 }
 
 .pill--rose {
-    background: #ffe4e6;
-    color: #9f1239;
+    background: var(--ios-danger-soft-2);
+    color: var(--ios-danger-text-3);
 }
 
 .pill--violet {
-    background: #ede9fe;
-    color: #5b21b6;
+    background: var(--ios-violet-soft-2);
+    color: var(--ios-violet-deepest);
 }
 
 .pill--sky {
-    background: #e0f2fe;
-    color: #075985;
+    background: var(--ios-info-soft-2);
+    color: var(--ios-info-text-2);
 }
 
 .pill--orange {
-    background: #ffedd5;
-    color: #9a3412;
+    background: var(--ios-warning-soft-4);
+    color: var(--ios-warning-deep);
 }
 
 .pill--teal {
-    background: #ccfbf1;
-    color: #115e59;
+    background: var(--ios-success-soft-2);
+    color: var(--ios-success-deep-2);
 }
 
 .pill--slate {
-    background: #f1f5f9;
-    color: #64748b;
+    background: var(--ios-srf-soft);
+    color: var(--ios-text-muted);
 }
 
 .cell--actions {
@@ -2025,23 +2113,21 @@ function openNewIncident() {
     width: 30px;
     height: 30px;
     border: 1px solid transparent;
-    border-radius: 9px;
-    background: transparent;
-    color: #64748b;
+    border-radius: 999px;
+    background-color: var(--ios-srf-soft);
+    color: var(--ios-text-muted);
     cursor: pointer;
-    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .more:hover {
-    border-color: #e2e8f0;
-    background: #fff;
-    color: #4338ca;
+    background-color: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
 }
 
 .more:focus-visible {
     outline: none;
-    border-color: #a5b4fc;
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
 }
 
 @media (max-width: 900px) {
@@ -2060,9 +2146,29 @@ function openNewIncident() {
     }
 
     .hero {
+        flex-direction: column;
+        align-items: stretch;
         gap: 0;
-        padding: 14px 16px;
-        border-radius: 16px;
+        padding: 14px 16px 14px 20px;
+        border-radius: var(--ios-radius-card);
+    }
+
+    .hero__accent {
+        top: 14px;
+        bottom: 14px;
+        left: 8px;
+        width: 2px;
+    }
+
+    .hero__aside {
+        width: 100%;
+        justify-content: space-between;
+        margin-top: 10px;
+    }
+
+    .pager__btn {
+        width: 34px;
+        height: 34px;
     }
 
     .hero__eyebrow {
@@ -2192,12 +2298,11 @@ function openNewIncident() {
         font-size: 0.64rem;
     }
 
-    .toolbar__actions :deep(.el-button) {
+    .toolbar__new {
         flex: 1 1 auto;
         min-width: 0;
-        margin-left: 0;
-        padding: 8px 10px;
-        font-size: 0.82rem;
+        padding: 0.55rem 0.8rem;
+        font-size: 0.78rem;
     }
 
     .btn-label--full {
@@ -2225,7 +2330,7 @@ function openNewIncident() {
     }
 
     .employee {
-        border-radius: 14px;
+        border-radius: 1.25rem;
     }
 
     /* Cada día como tarjeta compacta, sin scroll horizontal */
@@ -2298,21 +2403,21 @@ function openNewIncident() {
         grid-area: info;
         font-size: 0.72rem;
         font-variant-numeric: tabular-nums;
-        color: #64748b;
+        color: var(--ios-text-muted);
     }
 
     .cell--info-times {
         font-weight: 600;
-        color: #334155;
+        color: var(--ios-text-2);
     }
 
     .cell--info-worked {
         padding: 1px 7px;
         border-radius: 999px;
-        background: #f1f5f9;
+        background: var(--ios-srf-soft);
         font-size: 0.66rem;
         font-weight: 600;
-        color: #475569;
+        color: var(--ios-text-3);
     }
 
     .cell--info .cell__tag {
@@ -2323,6 +2428,20 @@ function openNewIncident() {
     .pill {
         font-size: 0.64rem;
         padding: 1px 7px;
+    }
+
+    .legend {
+        gap: 0.3rem 0.6rem;
+        padding: 0.5rem 0.7rem;
+        border-radius: 0.9rem;
+    }
+
+    .legend__title {
+        display: none;
+    }
+
+    .legend__item {
+        font-size: 0.66rem;
     }
 }
 

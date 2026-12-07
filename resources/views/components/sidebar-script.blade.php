@@ -1,0 +1,197 @@
+{{--
+    Estado de la barra lateral (expandida / colapsada).
+    - Antes del primer pintado aplica la preferencia guardada para evitar
+      cualquier salto, igual que `x-theme-script`.
+    - El botón del pie alterna el estado y lo recuerda en localStorage.
+    - En modo iconos muestra un tooltip con el nombre de cada enlace.
+--}}
+<script>
+    (() => {
+        const key = 'asistencia-sidebar';
+        const root = document.documentElement;
+        const collapsedClass = 'sidebar-collapsed';
+
+        try {
+            if (localStorage.getItem(key) === 'collapsed') {
+                root.classList.add(collapsedClass);
+            }
+        } catch (error) {
+            /* Si el almacenamiento está bloqueado la barra queda expandida. */
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const sidebar = document.getElementById('app-sidebar');
+            const toggle = document.getElementById('sidebar-toggle');
+
+            if (!sidebar || !toggle) {
+                return;
+            }
+
+            const isCollapsed = () => root.classList.contains(collapsedClass);
+
+            let tooltip = null;
+
+            const tooltipElement = () => {
+                if (!tooltip) {
+                    tooltip = document.createElement('div');
+                    tooltip.className = 'sidebar-tooltip';
+                    tooltip.setAttribute('role', 'tooltip');
+                    tooltip.setAttribute('aria-hidden', 'true');
+                    document.body.appendChild(tooltip);
+                }
+
+                return tooltip;
+            };
+
+            const hideTooltip = () => {
+                if (tooltip) {
+                    tooltip.classList.remove('is-visible');
+                }
+            };
+
+            /*
+             * Tarjetita de cuenta: en modo iconos el avatar abre un menú fijo
+             * con el perfil y el cierre de sesión. Vive al final del <body>
+             * porque la barra recorta cualquier contenido que la desborde.
+             */
+            const accountTrigger = sidebar.querySelector('[data-account-trigger]');
+            const accountPopover = sidebar.querySelector('[data-account-popover]');
+
+            const isAccountOpen = () => Boolean(accountPopover?.classList.contains('is-open'));
+
+            const closeAccount = () => {
+                if (!isAccountOpen()) {
+                    return;
+                }
+
+                accountPopover.classList.remove('is-open');
+                accountPopover.setAttribute('inert', '');
+                accountTrigger?.setAttribute('aria-expanded', 'false');
+            };
+
+            const openAccount = () => {
+                if (!accountPopover || !accountTrigger) {
+                    return;
+                }
+
+                const asideRect = sidebar.getBoundingClientRect();
+                const rect = accountTrigger.getBoundingClientRect();
+                const height = accountPopover.offsetHeight;
+                const top = Math.min(
+                    Math.max(12, rect.top + rect.height / 2 - height / 2),
+                    Math.max(12, window.innerHeight - height - 12),
+                );
+
+                accountPopover.style.left = `${Math.round(asideRect.right + 12)}px`;
+                accountPopover.style.top = `${Math.round(top)}px`;
+                accountPopover.classList.add('is-open');
+                accountPopover.removeAttribute('inert');
+                accountTrigger.setAttribute('aria-expanded', 'true');
+                hideTooltip();
+            };
+
+            const showTooltip = (target) => {
+                const text = target.dataset.sidebarTooltip;
+
+                if (!text || !isCollapsed() || isAccountOpen()) {
+                    return;
+                }
+
+                const element = tooltipElement();
+                const asideRect = sidebar.getBoundingClientRect();
+                const rect = target.getBoundingClientRect();
+
+                element.textContent = text;
+                element.style.top = `${Math.round(rect.top + rect.height / 2)}px`;
+                element.style.left = `${Math.round(asideRect.right + 10)}px`;
+                element.classList.add('is-visible');
+            };
+
+            const syncToggle = () => {
+                const collapsed = isCollapsed();
+
+                toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                toggle.setAttribute('title', collapsed ? toggle.dataset.labelExpand : toggle.dataset.labelCollapse);
+                hideTooltip();
+                closeAccount();
+            };
+
+            toggle.addEventListener('click', () => {
+                const collapsed = !isCollapsed();
+
+                root.classList.toggle(collapsedClass, collapsed);
+
+                try {
+                    localStorage.setItem(key, collapsed ? 'collapsed' : 'expanded');
+                } catch (error) {
+                    /* Sin persistencia, pero el estado actual sigue funcionando. */
+                }
+
+                syncToggle();
+            });
+
+            sidebar.addEventListener('pointerover', (event) => {
+                const target = event.target.closest('[data-sidebar-tooltip]');
+
+                if (target) {
+                    showTooltip(target);
+                }
+            });
+
+            sidebar.addEventListener('pointerout', (event) => {
+                if (event.target.closest('[data-sidebar-tooltip]')) {
+                    hideTooltip();
+                }
+            });
+
+            sidebar.addEventListener('focusin', (event) => {
+                const target = event.target.closest('[data-sidebar-tooltip]');
+
+                if (target) {
+                    showTooltip(target);
+                }
+            });
+
+            sidebar.addEventListener('focusout', hideTooltip);
+            sidebar.addEventListener('click', hideTooltip);
+            window.addEventListener('scroll', hideTooltip, true);
+            window.addEventListener('resize', hideTooltip);
+
+            if (accountPopover && accountTrigger) {
+                document.body.appendChild(accountPopover);
+
+                accountTrigger.addEventListener('click', (event) => {
+                    event.stopPropagation();
+
+                    if (!isCollapsed()) {
+                        return;
+                    }
+
+                    if (isAccountOpen()) {
+                        closeAccount();
+                    } else {
+                        openAccount();
+                    }
+                });
+
+                document.addEventListener('click', (event) => {
+                    if (isAccountOpen() && !event.target.closest('[data-account-popover]')) {
+                        closeAccount();
+                    }
+                });
+
+                document.addEventListener('keydown', (event) => {
+                    if (event.key === 'Escape' && isAccountOpen()) {
+                        closeAccount();
+                        accountTrigger.focus();
+                    }
+                });
+
+                window.addEventListener('scroll', closeAccount, true);
+                window.addEventListener('resize', closeAccount);
+            }
+
+            syncToggle();
+        });
+    })();
+</script>

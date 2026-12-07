@@ -66,6 +66,40 @@ class AttendanceRecord extends Model
     }
 
     /**
+     * Minutes late against the scheduled start of the day, or null when it cannot be measured.
+     */
+    public function lateMinutesFor(?ScheduleDay $day): ?int
+    {
+        if (blank($this->check_in) || ! $day?->is_working_day || blank($day->start_time)) {
+            return null;
+        }
+
+        return max(0, $this->timeToMinutes((string) $this->check_in) - $this->timeToMinutes((string) $day->start_time));
+    }
+
+    /**
+     * Status derived from the check-in time and the configured tolerance.
+     */
+    public function derivedStatus(?ScheduleDay $day, int $toleranceMinutes): string
+    {
+        $late = $this->lateMinutesFor($day);
+
+        return $late !== null && $late > max(0, $toleranceMinutes)
+            ? self::STATUS_LATE
+            : self::STATUS_PRESENT;
+    }
+
+    /**
+     * Minutes elapsed since midnight for a stored time value.
+     */
+    protected function timeToMinutes(string $time): int
+    {
+        [$hours, $minutes] = array_pad(explode(':', substr(trim($time), 0, 5)), 2, '0');
+
+        return ((int) $hours) * 60 + (int) $minutes;
+    }
+
+    /**
      * Check-in time normalized to HH:MM.
      */
     public function checkInLabel(): ?string

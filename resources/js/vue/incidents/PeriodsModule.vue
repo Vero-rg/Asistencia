@@ -4,10 +4,10 @@ import { ElMessage } from 'element-plus';
 import {
     ArrowRight,
     CircleCheck,
+    EditPen,
     Money,
     Refresh,
     Setting,
-    Timer,
     Van,
 } from '@element-plus/icons-vue';
 
@@ -78,6 +78,29 @@ const frequencyHint = computed(
     () => settingsState.value.frequencies?.find((item) => item.value === form.frequency)?.description ?? '',
 );
 
+const frequencyDays = computed(
+    () => settingsState.value.frequencies?.find((item) => item.value === form.frequency)?.days ?? null,
+);
+
+const frequencyOptions = computed(() =>
+    (settingsState.value.frequencies ?? []).map((frequency) => ({
+        label: frequency.label,
+        value: frequency.value,
+    })),
+);
+
+const weekdayOptions = computed(() => settingsState.value.payment_weekdays ?? []);
+
+const toleranceSteps = [0, 5, 10, 15, 20, 30];
+
+function bumpTolerance(step) {
+    form.tolerance_minutes = Math.min(120, Math.max(0, Number(form.tolerance_minutes || 0) + step));
+}
+
+function clampTolerance() {
+    form.tolerance_minutes = Math.min(120, Math.max(0, Math.round(Number(form.tolerance_minutes) || 0)));
+}
+
 const tolerancePreview = computed(() => {
     const tolerance = Math.max(0, Number(form.tolerance_minutes) || 0);
 
@@ -146,19 +169,6 @@ function handleConfigClosed() {
     form.tolerance_minutes = settingsState.value.tolerance_minutes ?? 10;
 }
 
-const currentCounts = computed(() => {
-    const period = currentPeriod.value;
-
-    if (!period) {
-        return '';
-    }
-
-    const records = period.attendance_count === 1 ? '1 registro' : `${period.attendance_count} registros`;
-    const incidents = period.incidents_count === 1 ? '1 incidencia' : `${period.incidents_count} incidencias`;
-
-    return `${records} · ${incidents}`;
-});
-
 const isDirty = computed(
     () =>
         form.frequency !== settingsState.value.frequency ||
@@ -217,57 +227,6 @@ function shortDate(isoDate) {
 
 <template>
     <div class="periods-module">
-        <section
-            v-if="currentPeriod"
-            class="hero"
-            role="link"
-            tabindex="0"
-            :aria-label="`Abrir el periodo ${currentPeriod.label}`"
-            @click="openPeriod(currentPeriod)"
-            @keydown.enter="openPeriod(currentPeriod)"
-            @keydown.space.prevent="openPeriod(currentPeriod)"
-        >
-            <div class="hero__glow"></div>
-
-            <div class="hero__body">
-                <p class="hero__eyebrow">
-                    Periodo actual
-                    <span class="hero__chip">{{ settingsState.frequency_label }}</span>
-                    <span class="hero__chip hero__chip--live">Abierta</span>
-                </p>
-
-                <h2 class="hero__title">{{ currentPeriod.label }}</h2>
-
-                <p class="hero__meta">
-                    {{ currentPeriod.start_label }} — {{ currentPeriod.end_label }}
-                    <span class="hero__meta-days">
-                        <span class="hero__dot">·</span>
-                        {{ currentPeriod.days }} días
-                    </span>
-                </p>
-
-                <div class="hero__facts">
-                    <span class="fact">
-                        <el-icon :size="14"><Money /></el-icon>
-                        Pago el {{ currentPeriod.payment_weekday?.toLowerCase() }} {{ currentPeriod.payment_label }}
-                    </span>
-                    <span class="fact fact--closes">
-                        <el-icon :size="14"><Timer /></el-icon>
-                        Cierra {{ currentPeriod.closes_label }}
-                    </span>
-                    <span class="fact">
-                        <el-icon :size="14"><CircleCheck /></el-icon>
-                        {{ currentCounts }}
-                    </span>
-                </div>
-            </div>
-
-            <span class="hero__go">
-                Abrir periodo
-                <el-icon :size="15"><ArrowRight /></el-icon>
-            </span>
-        </section>
-
         <section class="panel">
             <header class="panel__head">
                 <div>
@@ -277,10 +236,15 @@ function shortDate(isoDate) {
                     </p>
                 </div>
 
-                <el-button class="panel__config" :icon="Setting" @click="openConfig">
-                    <span class="panel__config-text">Configuración</span>
-                    <span class="panel__config-meta">{{ settingsSummary }}</span>
-                </el-button>
+                <button type="button" class="ios-button ios-button--secondary panel__config" @click="openConfig">
+                    <span class="panel__config-icon">
+                        <el-icon :size="15"><Setting /></el-icon>
+                    </span>
+                    <span class="panel__config-body">
+                        <span class="panel__config-text">Configurar nómina</span>
+                        <span class="panel__config-meta">{{ settingsSummary }}</span>
+                    </span>
+                </button>
             </header>
 
             <el-table
@@ -377,87 +341,165 @@ function shortDate(isoDate) {
 
         <el-dialog
             v-model="configOpen"
-            title="Configuración de nómina"
-            width="min(560px, 94vw)"
-            top="8vh"
+            class="ios-dialog"
+            width="min(600px, 94vw)"
+            top="6vh"
+            :close-on-click-modal="false"
             @closed="handleConfigClosed"
         >
-            <p class="dialog__lead">
-                Elige cómo se cortan los periodos y el día en que se paga.
-            </p>
+            <template #header>
+                <div class="ios-dialog-head">
+                    <span class="ios-dialog-head__icon">
+                        <el-icon :size="17"><Money /></el-icon>
+                    </span>
+                    <div class="ios-dialog-head__text">
+                        <p class="ios-dialog-head__eyebrow">Nómina</p>
+                        <h2 class="ios-dialog-head__title">Configuración de nómina</h2>
+                        <p class="ios-dialog-head__hint">
+                            Define cómo se cortan los periodos y cuándo se paga al personal.
+                        </p>
+                    </div>
+                </div>
+            </template>
 
-            <div class="config__grid">
-                <label class="field">
-                    <span class="field__label">Frecuencia del periodo</span>
-                    <el-select v-model="form.frequency" class="field__control">
-                        <el-option
-                            v-for="frequency in settingsState.frequencies"
-                            :key="frequency.value"
-                            :label="frequency.label"
-                            :value="frequency.value"
+            <div class="config">
+                <section class="config__block">
+                    <div class="config__block-head">
+                        <p class="config__label">Frecuencia del periodo</p>
+                        <span v-if="frequencyDays" class="ios-chip ios-chip--indigo">
+                            {{ frequencyDays }} días por periodo
+                        </span>
+                    </div>
+
+                    <el-segmented
+                        v-model="form.frequency"
+                        :options="frequencyOptions"
+                        block
+                        class="config__segmented"
+                    />
+
+                    <p class="config__hint">{{ frequencyHint }}</p>
+                </section>
+
+                <section class="config__block">
+                    <p class="config__label">Día de pago</p>
+
+                    <div class="config__row">
+                        <el-select v-model="form.payment_weekday" class="config__select">
+                            <el-option
+                                v-for="weekday in weekdayOptions"
+                                :key="weekday.value"
+                                :label="weekday.label"
+                                :value="weekday.value"
+                            />
+                        </el-select>
+
+                        <span class="config__pill config__pill--indigo">{{ paymentPreview }}</span>
+                    </div>
+
+                    <p class="config__hint">
+                        El pago se programa para el primer
+                        {{ weekdayLabel(form.payment_weekday) || 'día hábil' }} después del cierre del periodo.
+                    </p>
+                </section>
+
+                <section class="config__block">
+                    <p class="config__label">Tolerancia de retardos</p>
+
+                    <div class="config__row">
+                        <div class="ios-stepper">
+                            <button
+                                type="button"
+                                class="ios-stepper__btn"
+                                :disabled="form.tolerance_minutes <= 0"
+                                aria-label="Restar 5 minutos"
+                                @click="bumpTolerance(-5)"
+                            >
+                                −
+                            </button>
+
+                            <input
+                                v-model.number="form.tolerance_minutes"
+                                class="ios-field ios-stepper__value"
+                                type="number"
+                                min="0"
+                                max="120"
+                                step="1"
+                                inputmode="numeric"
+                                aria-label="Minutos de tolerancia"
+                                @blur="clampTolerance"
+                            />
+
+                            <button
+                                type="button"
+                                class="ios-stepper__btn"
+                                :disabled="form.tolerance_minutes >= 120"
+                                aria-label="Sumar 5 minutos"
+                                @click="bumpTolerance(5)"
+                            >
+                                +
+                            </button>
+
+                            <span class="config__unit">minutos</span>
+                        </div>
+
+                        <span
+                            class="config__pill"
+                            :class="tolerancePreview.over ? 'config__pill--danger' : 'config__pill--warning'"
                         >
-                            <div class="option">
-                                <span>{{ frequency.label }}</span>
-                                <span class="option__hint">{{ frequency.days }} días</span>
-                            </div>
-                        </el-option>
-                    </el-select>
-                    <span class="field__hint">{{ frequencyHint }}</span>
-                </label>
-
-                <label class="field">
-                    <span class="field__label">Día de pago</span>
-                    <el-select v-model="form.payment_weekday" class="field__control">
-                        <el-option
-                            v-for="weekday in settingsState.payment_weekdays"
-                            :key="weekday.value"
-                            :label="weekday.label"
-                            :value="weekday.value"
-                        />
-                    </el-select>
-                    <span class="field__hint">{{ paymentPreview }}</span>
-                </label>
-
-                <label class="field field--wide">
-                    <span class="field__label">Tolerancia de retardos</span>
-                    <div class="tolerance">
-                        <el-input-number
-                            v-model="form.tolerance_minutes"
-                            class="tolerance__input"
-                            :min="0"
-                            :max="120"
-                            :step="1"
-                            :precision="0"
-                            controls-position="right"
-                        />
-                        <span class="tolerance__unit">minutos</span>
-                        <span class="tolerance__preview" :class="{ 'tolerance__preview--over': tolerancePreview.over }">
                             {{ tolerancePreview.label }}
                         </span>
                     </div>
-                    <span class="field__hint">
-                        Los retardos dentro de la tolerancia se marcan en ámbar; al pasarla se marcan en rojo con los
+
+                    <div class="config__presets" role="group" aria-label="Tolerancias frecuentes">
+                        <button
+                            v-for="minutes in toleranceSteps"
+                            :key="minutes"
+                            type="button"
+                            class="config__preset"
+                            :class="{ 'config__preset--active': Number(form.tolerance_minutes) === minutes }"
+                            @click="form.tolerance_minutes = minutes"
+                        >
+                            {{ minutes === 0 ? 'Sin tolerancia' : `${minutes} min` }}
+                        </button>
+                    </div>
+
+                    <p class="config__hint">
+                        Dentro de la tolerancia el retardo se marca en ámbar; al pasarla se marca en rojo con los
                         minutos exactos.
+                    </p>
+                </section>
+
+                <p class="ios-note ios-note--info">
+                    <el-icon :size="14"><Van /></el-icon>
+                    <span>
+                        Los periodos se cierran solos a las 23:59 del último día y el siguiente se abre a las 00:00.
                     </span>
-                </label>
+                </p>
+
+                <p v-if="isDirty" class="config__dirty">
+                    <el-icon :size="14"><EditPen /></el-icon>
+                    <span>Hay cambios sin guardar. Se aplican a todos los periodos al guardar.</span>
+                </p>
             </div>
 
-            <p class="config__note">
-                <el-icon :size="14"><Van /></el-icon>
-                Los periodos se cierran automáticamente a las 23:59 del último día y el siguiente se abre a las 00:00.
-            </p>
-
             <template #footer>
-                <el-button @click="configOpen = false">Cancelar</el-button>
-                <el-button
-                    type="primary"
-                    :icon="Refresh"
-                    :loading="saving"
-                    :disabled="!isDirty"
-                    @click="save"
-                >
-                    Guardar configuración
-                </el-button>
+                <div class="ios-dialog__actions">
+                    <button type="button" class="ios-button ios-button--secondary" @click="configOpen = false">
+                        Cancelar
+                    </button>
+
+                    <button
+                        type="button"
+                        class="ios-button ios-button--primary"
+                        :disabled="saving || !isDirty"
+                        @click="save"
+                    >
+                        <el-icon v-if="saving" :size="15" class="config__spinner"><Refresh /></el-icon>
+                        <el-icon v-else :size="15"><CircleCheck /></el-icon>
+                        <span>{{ saving ? 'Guardando…' : 'Guardar cambios' }}</span>
+                    </button>
+                </div>
             </template>
         </el-dialog>
     </div>
@@ -470,246 +512,138 @@ function shortDate(isoDate) {
     gap: 18px;
 }
 
-/* Hero */
-.hero {
-    position: relative;
+/* Configuración */
+.config {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+}
+
+.config__block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.95rem 1rem;
+    border: 1px solid var(--ios-hairline);
+    border-radius: 1.15rem;
+    background-color: var(--ios-srf-tint);
+}
+
+.config__block-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 18px;
-    overflow: hidden;
-    padding: 22px 24px;
-    border-radius: 20px;
-    background:
-        radial-gradient(120% 140% at 0% 0%, rgba(129, 140, 248, 0.35) 0%, rgba(67, 56, 202, 0) 55%),
-        linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #4338ca 100%);
-    color: #eef2ff;
-    box-shadow: 0 28px 50px -34px rgba(49, 46, 129, 0.85);
-    cursor: pointer;
-    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    gap: 0.5rem;
 }
 
-.hero:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 32px 55px -30px rgba(49, 46, 129, 0.9);
-}
-
-.hero:focus-visible {
-    outline: none;
-    box-shadow:
-        0 0 0 3px rgba(129, 140, 248, 0.65),
-        0 32px 55px -30px rgba(49, 46, 129, 0.9);
-}
-
-.hero__glow {
-    position: absolute;
-    top: -70px;
-    right: -40px;
-    width: 220px;
-    height: 220px;
-    border-radius: 999px;
-    background: rgba(129, 140, 248, 0.35);
-    filter: blur(50px);
-}
-
-.hero__body {
-    position: relative;
-    min-width: 0;
-    flex: 1;
-}
-
-.hero__eyebrow {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+.config__label {
     margin: 0;
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: #c7d2fe;
-}
-
-.hero__chip {
-    padding: 2px 9px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.16);
-    font-size: 0.64rem;
-    letter-spacing: 0.06em;
-    color: #e0e7ff;
-}
-
-.hero__chip--live {
-    background: #34d399;
-    color: #064e3b;
-}
-
-.hero__title {
-    margin: 6px 0 0;
-    font-size: 1.55rem;
-    line-height: 1.2;
-    font-weight: 650;
-    letter-spacing: -0.01em;
-    color: #fff;
-}
-
-.hero__meta {
-    margin: 4px 0 0;
-    font-size: 0.82rem;
-    color: #c7d2fe;
-}
-
-.hero__dot {
-    margin: 0 4px;
-    color: rgba(255, 255, 255, 0.45);
-}
-
-.hero__meta-days {
-    white-space: nowrap;
-}
-
-.hero__facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 12px;
-}
-
-.fact {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.12);
     font-size: 0.72rem;
-    color: #e0e7ff;
-}
-
-.hero :deep(.el-button--primary) {
-    --el-button-bg-color: #ffffff;
-    --el-button-border-color: #ffffff;
-    --el-button-text-color: #3730a3;
-    --el-button-hover-bg-color: #eef2ff;
-    --el-button-hover-border-color: #eef2ff;
-    --el-button-hover-text-color: #312e81;
-    position: relative;
-    font-weight: 600;
-}
-
-.hero__go {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    flex-shrink: 0;
-    padding: 9px 16px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.95);
-    font-size: 0.82rem;
-    font-weight: 650;
-    color: #3730a3;
-    transition: gap 0.18s ease, background 0.18s ease;
-}
-
-.hero:hover .hero__go {
-    gap: 11px;
-    background: #fff;
-}
-
-/* Configuración */
-.config__grid {
-    display: grid;
-    gap: 16px;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-}
-
-.dialog__lead {
-    margin: 0 0 16px;
-    font-size: 0.82rem;
-    color: #64748b;
-}
-
-.field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-}
-
-.field__label {
-    font-size: 0.7rem;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
-.field__hint {
-    font-size: 0.72rem;
-    color: #94a3b8;
+.config__hint {
+    margin: 0;
+    font-size: 0.74rem;
+    line-height: 1.4;
+    color: var(--ios-text-faint);
 }
 
-.field--wide {
-    grid-column: 1 / -1;
-}
-
-.tolerance {
+.config__row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 0.6rem;
 }
 
-.tolerance__input {
-    width: 132px;
+.config__select {
+    flex: 1 1 12rem;
+    min-width: 0;
 }
 
-.tolerance__unit {
+.config__unit {
     font-size: 0.78rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--ios-text-3);
 }
 
-.tolerance__preview {
-    padding: 3px 10px;
+.config__pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.7rem;
     border-radius: 999px;
-    background: #fef3c7;
-    font-size: 0.7rem;
-    font-weight: 650;
-    color: #92400e;
-}
-
-.tolerance__preview--over {
-    background: #ffe4e6;
-    color: #9f1239;
-}
-
-.option {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-}
-
-.option__hint {
     font-size: 0.72rem;
-    color: #94a3b8;
+    font-weight: 650;
+    white-space: nowrap;
 }
 
-.config__note {
+.config__pill--indigo {
+    background-color: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
+}
+
+.config__pill--warning {
+    background-color: var(--ios-warning-soft-2);
+    color: var(--ios-warning-text);
+}
+
+.config__pill--danger {
+    background-color: var(--ios-danger-soft-2);
+    color: var(--ios-danger-text-3);
+}
+
+.config__presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.config__preset {
+    padding: 0.35rem 0.7rem;
+    border: 1px solid var(--ios-line);
+    border-radius: 999px;
+    background-color: var(--ios-srf-solid);
+    font: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--ios-text-3);
+    cursor: pointer;
+    transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.config__preset:hover {
+    border-color: var(--ios-tint-line);
+    color: var(--ios-tint-strong);
+}
+
+.config__preset--active {
+    border-color: transparent;
+    background-color: var(--ios-accent-to);
+    color: #ffffff;
+}
+
+.config__dirty {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 0.4rem;
     margin: 0;
-    padding: 9px 12px;
-    border-radius: 12px;
-    background: #f8fafc;
     font-size: 0.74rem;
-    color: #64748b;
+    font-weight: 600;
+    color: var(--ios-warning-text-2);
+}
+
+.config__spinner {
+    animation: config-spin 0.9s linear infinite;
+}
+
+@keyframes config-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 /* Tabla */
@@ -718,10 +652,11 @@ function shortDate(isoDate) {
     flex-direction: column;
     gap: 14px;
     padding: 20px;
-    border: 1px solid #e2e8f0;
-    border-radius: 18px;
-    background: #fff;
-    box-shadow: 0 20px 45px -38px rgba(15, 23, 42, 0.45);
+    border: 1px solid var(--ios-card-line);
+    border-radius: var(--ios-radius-card);
+    background-color: var(--ios-surface);
+    box-shadow: 0 24px 50px -38px rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(16px);
 }
 
 .panel__head {
@@ -740,31 +675,41 @@ function shortDate(isoDate) {
 .panel__config {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
-    height: auto;
+    gap: 0.6rem;
     max-width: 100%;
-    padding: 8px 14px;
-    border-radius: 12px;
+    padding: 0.55rem 0.85rem;
+    text-align: left;
     white-space: normal;
 }
 
-.panel__config :deep(span) {
+.panel__config-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.85rem;
+    height: 1.85rem;
+    flex-shrink: 0;
+    border-radius: 0.65rem;
+    background-color: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
+}
+
+.panel__config-body {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
-    flex-wrap: wrap;
-    white-space: normal;
 }
 
 .panel__config-text {
+    font-size: 0.82rem;
     font-weight: 650;
-    color: #1e293b;
+    color: var(--ios-text-deep);
 }
 
 .panel__config-meta {
-    padding-left: 10px;
-    border-left: 1px solid #e2e8f0;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     font-weight: 500;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .periods-table--clickable :deep(.el-table__row) {
@@ -778,14 +723,14 @@ function shortDate(isoDate) {
     width: 26px;
     height: 26px;
     border-radius: 999px;
-    background: #f1f5f9;
-    color: #94a3b8;
+    background: var(--ios-srf-soft);
+    color: var(--ios-text-faint);
     transition: background 0.16s ease, color 0.16s ease, transform 0.16s ease;
 }
 
 .periods-table--clickable :deep(.el-table__row:hover) .row-go {
-    background: #eef2ff;
-    color: #4f46e5;
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-fg);
     transform: translateX(2px);
 }
 
@@ -799,21 +744,21 @@ function shortDate(isoDate) {
 .period-card {
     display: block;
     padding: 10px 12px;
-    border: 1px solid #e6eaf2;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 14px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     text-decoration: none;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .period-card:active {
-    border-color: #c7d2fe;
+    border-color: var(--ios-tint-line);
     box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
 }
 
 .period-card--current {
-    border-color: #c7d2fe;
-    background: linear-gradient(180deg, #f8faff 0%, #ffffff 100%);
+    border-color: var(--ios-tint-line);
+    background: linear-gradient(180deg, var(--ios-srf-tint) 0%, var(--ios-srf-solid) 100%);
 }
 
 .period-card__top {
@@ -828,13 +773,13 @@ function shortDate(isoDate) {
     font-size: 0.82rem;
     font-weight: 650;
     line-height: 1.25;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .period-card__meta {
     margin: 3px 0 0;
     font-size: 0.68rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .period-card__dot {
@@ -855,10 +800,10 @@ function shortDate(isoDate) {
     gap: 4px;
     padding: 2px 7px;
     border-radius: 999px;
-    background: #f1f5f9;
+    background: var(--ios-srf-soft);
     font-size: 0.64rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--ios-text-3);
     white-space: nowrap;
 }
 
@@ -866,13 +811,13 @@ function shortDate(isoDate) {
     margin: 0;
     font-size: 1.02rem;
     font-weight: 650;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .panel__hint {
     margin: 2px 0 0;
     font-size: 0.76rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .period-cell {
@@ -885,75 +830,16 @@ function shortDate(isoDate) {
     margin: 0;
     font-size: 0.84rem;
     font-weight: 600;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .cell-muted {
     margin: 2px 0 0;
     font-size: 0.73rem;
-    color: #94a3b8;
-}
-
-@media (max-width: 900px) {
-    .config__grid {
-        grid-template-columns: minmax(0, 1fr);
-    }
+    color: var(--ios-text-faint);
 }
 
 @media (max-width: 640px) {
-    .periods-module {
-        gap: 12px;
-    }
-
-    .hero {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 10px;
-        padding: 14px 16px;
-        border-radius: 16px;
-    }
-
-    .hero__eyebrow {
-        font-size: 0.62rem;
-    }
-
-    .hero__chip {
-        padding: 1px 7px;
-        font-size: 0.6rem;
-    }
-
-    .hero__title {
-        margin-top: 4px;
-        font-size: 1.02rem;
-        line-height: 1.3;
-    }
-
-    .hero__meta {
-        margin-top: 2px;
-        font-size: 0.72rem;
-    }
-
-    .hero__facts {
-        gap: 5px;
-        margin-top: 8px;
-    }
-
-    .fact {
-        gap: 4px;
-        padding: 3px 8px;
-        font-size: 0.64rem;
-    }
-
-    .fact--closes {
-        display: none;
-    }
-
-    .hero__go {
-        align-self: flex-start;
-        padding: 7px 12px;
-        font-size: 0.72rem;
-    }
-
     .panel {
         gap: 10px;
         padding: 14px;
@@ -1023,16 +909,17 @@ function shortDate(isoDate) {
         font-size: 0.62rem;
     }
 
-    .tolerance {
-        gap: 6px;
+    .config__block {
+        padding: 0.8rem 0.85rem;
+        border-radius: 1rem;
     }
 
-    .tolerance__input {
-        width: 118px;
+    .config__preset {
+        padding: 0.3rem 0.6rem;
+        font-size: 0.68rem;
     }
 
-    .tolerance__preview {
-        padding: 2px 8px;
+    .panel__config-meta {
         font-size: 0.66rem;
     }
 }

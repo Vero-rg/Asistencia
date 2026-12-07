@@ -3,18 +3,12 @@
 namespace App\Actions\Incidents;
 
 use App\Models\Incident;
-use App\Models\PayrollSetting;
 use App\Models\Schedule;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 class BuildPayrollSheet
 {
-    /**
-     * Lateness tolerance in minutes used to flag retardo incidents.
-     */
-    protected int $toleranceMinutes = PayrollSetting::DEFAULT_TOLERANCE_MINUTES;
-
     /**
      * Incident types that keep the day payable even without an attendance record.
      */
@@ -24,7 +18,6 @@ class BuildPayrollSheet
         Incident::TYPE_INCAPACIDAD_LABORAL,
         Incident::TYPE_INCAPACIDAD_GENERAL,
         Incident::TYPE_PERMISO_CON_GOCE,
-        Incident::TYPE_RETARDO,
     ];
 
     /**
@@ -36,8 +29,6 @@ class BuildPayrollSheet
      */
     public function execute(array $periodData, string $view, array $dates = []): array
     {
-        $this->toleranceMinutes = (int) ($periodData['settings']['tolerance_minutes'] ?? PayrollSetting::DEFAULT_TOLERANCE_MINUTES);
-
         $days = collect($periodData['days']);
 
         if ($dates !== []) {
@@ -49,9 +40,9 @@ class BuildPayrollSheet
         $attendance = collect($periodData['attendance'])->keyBy(
             fn (array $row): string => $row['user_id'].'|'.$row['date'],
         );
-        $incidents = collect($periodData['incidents'])->groupBy(
-            fn (array $row): string => $row['user_id'].'|'.$row['occurred_on'],
-        );
+        $incidents = collect($periodData['incidents'])
+            ->reject(fn (array $row): bool => $row['type'] === Incident::TYPE_RETARDO)
+            ->groupBy(fn (array $row): string => $row['user_id'].'|'.$row['occurred_on']);
 
         $byDay = $this->groupByDay($days, $users, $attendance, $incidents);
         $byEmployee = $this->groupByEmployee($days, $users, $attendance, $incidents);
@@ -174,8 +165,8 @@ class BuildPayrollSheet
                 $worked = $rows->sum(fn (array $row): int => (int) ($row['record']['worked_minutes'] ?? 0));
                 $overtime = $rows->sum(fn (array $row): int => (int) ($row['record']['overtime_minutes'] ?? 0));
                 $incidentsList = $rows->flatMap(fn (array $row): array => $row['incidents']);
-                $retardos = $incidentsList->where('type', Incident::TYPE_RETARDO);
-                $lateMinutes = $retardos->sum(fn (array $incident): int => (int) ($incident['minutes'] ?? 0));
+                $retardos = $rows->filter(fn (array $row): bool => (bool) ($row['record']['late_exceeds'] ?? false));
+                $lateMinutes = $retardos->sum(fn (array $row): int => (int) ($row['record']['late_minutes'] ?? 0));
                 $absences = $incidentsList->where('type', Incident::TYPE_FALTA);
                 $paidAbsences = $absences->where('status', Incident::STATUS_JUSTIFIED)->count();
 
@@ -210,8 +201,7 @@ class BuildPayrollSheet
      */
     protected function dayStatus(?array $record, Collection $incidents): array
     {
-        $absence = $incidents->first(fn (array $incident): bool => $incident['type'] !== Incident::TYPE_RETARDO);
-        $retardo = $incidents->firstWhere('type', Incident::TYPE_RETARDO);
+        $absence = $incidents->first();
 
         if ($absence !== null) {
             [$label, $tone] = match ($absence['type']) {
@@ -233,44 +223,28 @@ class BuildPayrollSheet
         }
 
         if ($record !== null) {
-            $lateTone = $retardo !== null && $this->exceedsTolerance($retardo) ? 'rose' : 'amber';
+            $late = (bool) ($record['late_exceeds'] ?? false);
 
             return [
-                'label' => $record['status_label'],
-                'hint' => $retardo !== null ? $this->lateHint($retardo) : null,
-                'tone' => $record['status'] === 'late' ? $lateTone : 'emerald',
+                'label' => $late ? 'Retardo' : ($record['status_label'] === 'Retardo' ? 'Presente' : $record['status_label']),
+                'hint' => $late ? $this->lateHint($record) : null,
+                'tone' => $late ? 'amber' : 'emerald',
             ];
         }
 
-        return [
-            'label' => 'Retardo',
-            'hint' => $retardo !== null ? $this->lateHint($retardo) : null,
-            'tone' => $retardo !== null && $this->exceedsTolerance($retardo) ? 'rose' : 'amber',
-        ];
+        return ['label' => 'Sin registro', 'hint' => null, 'tone' => 'slate'];
     }
 
     /**
-     * Whether the retardo goes beyond the configured tolerance.
+     * Lateness hint of an attendance row, measured against the schedule and the tolerance.
      *
-     * @param  array<string, mixed>  $retardo
+     * @param  array<string, mixed>  $record
      */
-    protected function exceedsTolerance(array $retardo): bool
+    protected function lateHint(array $record): string
     {
-        return (int) ($retardo['minutes'] ?? 0) > $this->toleranceMinutes;
-    }
+        $hint = 'Entrada '.$record['check_in'].' · horario '.($record['scheduled_start_label'] ?? '—');
 
-    /**
-     * Retardo hint with its minutes and tolerance state.
-     *
-     * @param  array<string, mixed>  $retardo
-     */
-    protected function lateHint(array $retardo): string
-    {
-        $minutes = $retardo['minutes_label'] ?? $this->minutesLabel((int) ($retardo['minutes'] ?? 0));
-
-        return $this->exceedsTolerance($retardo)
-            ? '+'.$minutes.' · fuera de tolerancia'
-            : '+'.$minutes;
+        return $hint.' · +'.$this->minutesLabel((int) ($record['late_minutes'] ?? 0));
     }
 
     /**

@@ -1,7 +1,17 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
-import { CoffeeCup, Timer, ArrowDown, ArrowUp } from '@element-plus/icons-vue';
+import {
+    ArrowDown,
+    ArrowUp,
+    CircleCheck,
+    Clock,
+    CoffeeCup,
+    CopyDocument,
+    InfoFilled,
+    Refresh,
+    Timer,
+} from '@element-plus/icons-vue';
 
 import { errorMessage, fieldErrors, sendJson } from './api';
 
@@ -299,12 +309,30 @@ async function submit() {
 <template>
     <el-dialog
         v-model="visible"
-        :title="dialogTitle"
-        width="min(880px, 95vw)"
+        class="ios-dialog schedule-dialog"
+        width="min(900px, 94vw)"
         top="4vh"
         :close-on-click-modal="false"
-        class="schedule-dialog"
     >
+        <template #header>
+            <div class="ios-dialog-head">
+                <span class="ios-dialog-head__icon">
+                    <el-icon :size="17"><Clock /></el-icon>
+                </span>
+                <div class="ios-dialog-head__text">
+                    <p class="ios-dialog-head__eyebrow">Horario de personal</p>
+                    <h2 class="ios-dialog-head__title">{{ dialogTitle }}</h2>
+                    <p class="ios-dialog-head__hint">
+                        {{
+                            isEditing
+                                ? 'Ajusta los días y las horas. Los cambios aplican a quien tenga este horario asignado.'
+                                : 'Ponle nombre, marca los días que se trabajan y define entrada, salida y comida.'
+                        }}
+                    </p>
+                </div>
+            </div>
+        </template>
+
         <el-form
             ref="formRef"
             :model="form"
@@ -313,49 +341,76 @@ async function submit() {
             class="schedule-form"
             @submit.prevent="submit"
         >
-            <section class="identity-card">
-                <div class="identity-card__fields">
+            <section class="form-block">
+                <header class="form-block__head">
+                    <span class="form-block__step">1</span>
+                    <div class="form-block__head-text">
+                        <p class="form-block__title">Nombre y estado</p>
+                        <p class="form-block__hint">Así identificarás el horario al asignarlo al personal.</p>
+                    </div>
+                </header>
+
+                <div class="form-grid">
                     <el-form-item label="Nombre del horario" prop="name" :error="serverErrors.name">
                         <el-input
                             v-model="form.name"
                             maxlength="80"
+                            show-word-limit
                             placeholder="Ej. Matutino, Administrativo, Turno A"
                         />
                     </el-form-item>
 
-                    <p class="identity-card__hint">
-                        Este nombre es el que verás al asignar el horario a cada empleado.
-                    </p>
+                    <el-form-item label="Estado del horario">
+                        <div class="status-toggle">
+                            <span class="status-toggle__text">
+                                <span class="status-toggle__value">{{ form.is_active ? 'Activo' : 'Inactivo' }}</span>
+                                <span class="status-toggle__hint">
+                                    {{
+                                        form.is_active
+                                            ? 'Se puede elegir al asignar horarios'
+                                            : 'No aparece al asignar horarios'
+                                    }}
+                                </span>
+                            </span>
+                            <el-switch
+                                v-model="form.is_active"
+                                size="large"
+                                aria-label="Horario activo"
+                            />
+                        </div>
+                    </el-form-item>
                 </div>
 
-                <div class="identity-card__status">
-                    <span class="identity-card__status-label">Horario activo</span>
-                    <el-switch v-model="form.is_active" size="large" />
-                </div>
+                <p class="form-hint">
+                    <el-icon :size="14"><InfoFilled /></el-icon>
+                    <span>
+                        Usa nombres cortos y distintos entre sí: «Matutino», «Vespertino», «Fin de semana».
+                    </span>
+                </p>
             </section>
 
-            <section class="days-card">
-                <header class="days-card__head">
-                    <div>
-                        <p class="days-card__title">Días y horario</p>
-                        <p class="days-card__hint">
-                            Activa los días laborables y define entrada, salida y tiempo de comida.
+            <section class="form-block">
+                <header class="form-block__head">
+                    <span class="form-block__step">2</span>
+                    <div class="form-block__head-text">
+                        <p class="form-block__title">Días y horas</p>
+                        <p class="form-block__hint">
+                            Activa los días laborables y ajusta su horario. Los días apagados cuentan como descanso.
                         </p>
                     </div>
 
-                    <div class="days-card__presets">
-                        <button type="button" class="preset-chip" @click="applyPreset('weekdays')">
-                            Lun – Vie
+                    <div class="form-block__actions">
+                        <button type="button" class="preset-chip" @click="applyPreset('weekdays')">Lun – Vie</button>
+                        <button type="button" class="preset-chip" @click="applyPreset('mon-sat')">Lun – Sáb</button>
+                        <button type="button" class="preset-chip" @click="applyPreset('all')">Todos</button>
+                        <button
+                            type="button"
+                            class="ios-button ios-button--secondary ios-button--sm copy-day"
+                            @click="copyFirstDay"
+                        >
+                            <el-icon :size="14"><CopyDocument /></el-icon>
+                            <span>Copiar lunes</span>
                         </button>
-                        <button type="button" class="preset-chip" @click="applyPreset('mon-sat')">
-                            Lun – Sáb
-                        </button>
-                        <button type="button" class="preset-chip" @click="applyPreset('all')">
-                            Todos
-                        </button>
-                        <el-button link type="primary" size="small" @click="copyFirstDay">
-                            Copiar lunes
-                        </el-button>
                     </div>
                 </header>
 
@@ -364,7 +419,7 @@ async function submit() {
                     <span>Laborable</span>
                     <span>Entrada</span>
                     <span>Salida</span>
-                    <span>Comida</span>
+                    <span>Comida (min)</span>
                     <span>Horas</span>
                 </div>
 
@@ -462,12 +517,20 @@ async function submit() {
                     </div>
                 </div>
 
-                <p v-if="serverErrors.days" class="days-card__error">{{ serverErrors.days }}</p>
+                <p v-if="serverErrors.days" class="form-block__error">{{ serverErrors.days }}</p>
+
+                <p class="ios-note ios-note--info form-block__note">
+                    <el-icon :size="14"><InfoFilled /></el-icon>
+                    <span>
+                        La comida se descuenta de las horas del día. Si la salida es antes que la entrada, el turno se
+                        toma como nocturno y termina al día siguiente.
+                    </span>
+                </p>
             </section>
 
             <section class="weekly-summary">
                 <span class="weekly-summary__icon">
-                    <el-icon :size="22"><Timer /></el-icon>
+                    <el-icon :size="20"><Timer /></el-icon>
                 </span>
 
                 <div class="weekly-summary__info">
@@ -476,9 +539,9 @@ async function submit() {
                 </div>
 
                 <div class="weekly-summary__meta">
-                    <span class="weekly-summary__pill">{{ workingDaysCount }} día(s) laborable(s)</span>
-                    <span class="weekly-summary__pill weekly-summary__pill--soft">
-                        <el-icon :size="13"><CoffeeCup /></el-icon>
+                    <span class="ios-chip ios-chip--indigo">{{ workingDaysCount }} día(s) laborable(s)</span>
+                    <span class="ios-chip ios-chip--warning">
+                        <el-icon :size="12"><CoffeeCup /></el-icon>
                         {{ form.days.reduce((sum, day) => sum + (day.is_working_day ? Number(day.break_minutes) || 0 : 0), 0) }} min de comida
                     </span>
                 </div>
@@ -486,178 +549,262 @@ async function submit() {
         </el-form>
 
         <template #footer>
-            <el-button @click="visible = false">Cancelar</el-button>
-            <el-button type="primary" :loading="submitting" @click="submit">
-                {{ isEditing ? 'Guardar cambios' : 'Crear horario' }}
-            </el-button>
+            <div class="ios-dialog__actions">
+                <button type="button" class="ios-button ios-button--secondary" @click="visible = false">
+                    Cancelar
+                </button>
+                <button
+                    type="button"
+                    class="ios-button ios-button--primary"
+                    :disabled="submitting"
+                    @click="submit"
+                >
+                    <el-icon v-if="submitting" :size="15" class="form-spinner"><Refresh /></el-icon>
+                    <el-icon v-else :size="15"><CircleCheck /></el-icon>
+                    <span>{{ isEditing ? 'Guardar cambios' : 'Crear horario' }}</span>
+                </button>
+            </div>
         </template>
     </el-dialog>
 </template>
 
 <style scoped>
+/* ------------------------------------------------------------------ *
+ * Formulario de horario con piel iOS
+ * ------------------------------------------------------------------ */
+
 .schedule-form {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 1rem;
 }
 
-.identity-card {
+/* Bloques numerados */
+
+.form-block {
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--ios-hairline);
+    border-radius: 1.25rem;
+    background-color: var(--ios-srf-solid);
+}
+
+.form-block__head {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 16px 18px;
-    border: 1px solid #eef2f7;
-    border-radius: 16px;
-    background: #f8fafc;
+    gap: 0.7rem;
+    margin-bottom: 0.9rem;
 }
 
-.identity-card__fields {
-    flex: 1;
-    min-width: 240px;
-}
-
-.identity-card__hint {
-    margin: -6px 0 0;
+.form-block__step {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    flex-shrink: 0;
+    border-radius: 0.6rem;
+    background-color: var(--ios-tint-soft);
+    box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.16);
     font-size: 0.74rem;
-    color: #94a3b8;
+    font-weight: 700;
+    color: var(--ios-tint-strong);
 }
 
-.identity-card__status {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 14px;
-    border-radius: 12px;
-    background: #fff;
-    border: 1px solid #e2e8f0;
+.form-block__head-text {
+    min-width: 0;
+    flex: 1 1 12rem;
 }
 
-.identity-card__status-label {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: #475569;
-}
-
-.days-card {
-    padding: 16px 18px;
-    border: 1px solid #eef2f7;
-    border-radius: 16px;
-}
-
-.days-card__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 14px;
-}
-
-.days-card__title {
+.form-block__title {
     margin: 0;
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     font-weight: 650;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
-.days-card__hint {
-    margin: 2px 0 0;
-    font-size: 0.75rem;
-    color: #94a3b8;
+.form-block__hint {
+    margin: 0.15rem 0 0;
+    font-size: 0.76rem;
+    line-height: 1.45;
+    color: var(--ios-text-muted);
 }
 
-.days-card__presets {
+.form-block__actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 0.4rem;
+    margin-left: auto;
 }
+
+.form-block__note {
+    margin: 0.85rem 0 0;
+}
+
+.form-block__error {
+    margin: 0.7rem 0 0;
+    font-size: 0.76rem;
+    font-weight: 500;
+    color: var(--ios-danger-text);
+}
+
+.form-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+    margin: 0.85rem 0 0;
+    font-size: 0.74rem;
+    line-height: 1.45;
+    color: var(--ios-text-muted);
+}
+
+.form-hint > .el-icon {
+    margin-top: 1px;
+    flex-shrink: 0;
+    color: var(--ios-text-faint);
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 0.9rem 1rem;
+    align-items: start;
+}
+
+.form-grid :deep(.el-form-item) {
+    margin-bottom: 0;
+}
+
+/* Interruptor de estado con etiqueta legible */
+
+.status-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 2.85rem;
+    padding: 0.5rem 0.9rem;
+    border: 1px solid var(--ios-hairline-strong);
+    border-radius: var(--ios-radius-field);
+    background-color: var(--ios-srf-solid);
+    transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.status-toggle:hover {
+    border-color: var(--ios-tint-line);
+}
+
+.status-toggle__text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.status-toggle__value {
+    font-size: 0.82rem;
+    font-weight: 650;
+    color: var(--ios-text);
+}
+
+.status-toggle__hint {
+    font-size: 0.68rem;
+    line-height: 1.3;
+    color: var(--ios-text-faint);
+}
+
+/* Atajos de días */
 
 .preset-chip {
-    padding: 5px 12px;
-    border: 1px solid #e2e8f0;
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--ios-hairline-strong);
     border-radius: 999px;
-    background: #fff;
+    background-color: var(--ios-srf-solid);
     font: inherit;
     font-size: 0.74rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--ios-text-3);
     cursor: pointer;
-    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
 }
 
 .preset-chip:hover {
-    border-color: #c7d2fe;
-    background: #eef2ff;
-    color: #4338ca;
+    border-color: var(--ios-tint-line);
+    background-color: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
 }
+
+.copy-day {
+    gap: 0.35rem;
+}
+
+/* Tabla de días */
 
 .day-grid-head {
     display: grid;
-    grid-template-columns: 118px 82px minmax(0, 1fr) minmax(0, 1fr) 132px 64px;
-    gap: 10px;
-    padding: 0 10px 8px;
-    font-size: 0.66rem;
+    grid-template-columns: 112px 84px minmax(0, 1fr) minmax(0, 1fr) 132px 66px;
+    gap: 0.6rem;
+    padding: 0 0.7rem 0.45rem;
+    font-size: 0.64rem;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .day-rows {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0.3rem;
 }
 
 .day-row {
-    padding: 8px 10px;
-    border-radius: 12px;
-    background: #f8fafc;
+    padding: 0.45rem 0.6rem;
     border: 1px solid transparent;
-    transition: background 0.15s ease, border-color 0.15s ease;
+    border-radius: 0.9rem;
+    background-color: var(--ios-srf-muted);
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.day-row--rest {
+    border-color: var(--ios-line-soft);
+    background-color: var(--ios-srf-tint);
 }
 
 .day-row__fields {
     display: grid;
-    grid-template-columns: 118px 82px minmax(0, 1fr) minmax(0, 1fr) 132px 64px;
+    grid-template-columns: 112px 84px minmax(0, 1fr) minmax(0, 1fr) 132px 66px;
     align-items: center;
-    gap: 10px;
+    gap: 0.6rem;
 }
 
 .day-row__toggle {
     display: none;
 }
-
 .day-row__summary {
     margin-left: auto;
     font-size: 0.74rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--ios-text-3);
     font-variant-numeric: tabular-nums;
 }
 
 .day-row--rest .day-row__summary {
     font-weight: 500;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .day-row__chevron {
-    color: #94a3b8;
     flex-shrink: 0;
-}
-
-.day-row--rest {
-    background: #fbfcfe;
-    border-color: #f1f5f9;
+    color: var(--ios-text-faint);
 }
 
 .day-row__name {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 0.5rem;
     min-width: 0;
 }
 
@@ -668,31 +815,31 @@ async function submit() {
     width: 26px;
     height: 26px;
     flex-shrink: 0;
-    border-radius: 8px;
-    background: #e0e7ff;
+    border-radius: 0.5rem;
+    background-color: var(--ios-tint-soft);
     font-size: 0.66rem;
     font-weight: 700;
     letter-spacing: 0.03em;
-    color: #4338ca;
     text-transform: uppercase;
+    color: var(--ios-tint-strong);
 }
 
 .day-row--rest .day-row__short {
-    background: #f1f5f9;
-    color: #94a3b8;
+    background-color: var(--ios-srf-soft);
+    color: var(--ios-text-faint);
 }
 
 .day-row__label {
+    overflow: hidden;
     font-size: 0.8rem;
     font-weight: 600;
-    color: #334155;
-    overflow: hidden;
+    color: var(--ios-text-2);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .day-row--rest .day-row__label {
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .day-row__switch {
@@ -703,7 +850,7 @@ async function submit() {
 .day-row__field {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 0.35rem;
     min-width: 0;
 }
 
@@ -718,7 +865,7 @@ async function submit() {
 
 .day-row__unit {
     font-size: 0.68rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .day-row__total {
@@ -730,13 +877,13 @@ async function submit() {
 .day-row__total-value {
     font-size: 0.78rem;
     font-weight: 700;
-    color: #4338ca;
+    color: var(--ios-tint-strong);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
 .day-row--rest .day-row__total-value {
-    color: #cbd5e1;
+    color: var(--ios-text-ghost);
 }
 
 .day-field-label {
@@ -748,107 +895,105 @@ async function submit() {
     margin: 0;
     font-size: 0.72rem;
     font-weight: 500;
-    color: #e11d48;
+    color: var(--ios-danger-text);
 }
 
-.days-card__error {
-    margin: 10px 0 0;
-    font-size: 0.76rem;
-    font-weight: 500;
-    color: #e11d48;
-}
+/* Resumen semanal */
 
 .weekly-summary {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 14px;
-    padding: 16px 18px;
-    border-radius: 16px;
-    background:
-        radial-gradient(120% 150% at 0% 0%, rgba(129, 140, 248, 0.3) 0%, rgba(67, 56, 202, 0) 55%),
-        linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%);
-    color: #eef2ff;
+    gap: 0.85rem;
+    padding: 0.9rem 1.1rem;
+    border: 1px solid var(--ios-tint-line);
+    border-radius: 1.25rem;
+    background: linear-gradient(180deg, var(--ios-srf-tint) 0%, var(--ios-tint-soft) 100%);
 }
 
 .weekly-summary__icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 44px;
-    height: 44px;
+    width: 2.5rem;
+    height: 2.5rem;
     flex-shrink: 0;
-    border-radius: 13px;
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    color: #e0e7ff;
+    border-radius: 0.85rem;
+    background-color: var(--ios-srf-solid);
+    box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.18);
+    color: var(--ios-tint-strong);
+}
+
+.weekly-summary__info {
+    min-width: 0;
 }
 
 .weekly-summary__label {
     margin: 0;
-    font-size: 0.68rem;
-    font-weight: 600;
+    font-size: 0.64rem;
+    font-weight: 700;
     letter-spacing: 0.09em;
     text-transform: uppercase;
-    color: #c7d2fe;
+    color: var(--ios-tint-fg);
 }
 
 .weekly-summary__value {
-    margin: 2px 0 0;
-    font-size: 1.5rem;
+    margin: 0.1rem 0 0;
+    font-size: 1.35rem;
     font-weight: 700;
-    color: #fff;
     line-height: 1.1;
+    color: var(--ios-tint-deep);
 }
 
 .weekly-summary__meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 0.4rem;
     margin-left: auto;
 }
 
-.weekly-summary__pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 5px 12px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.16);
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: #eef2ff;
+/* Botón guardar con progreso */
+
+.form-spinner {
+    animation: form-spin 0.9s linear infinite;
 }
 
-.weekly-summary__pill--soft {
-    background: rgba(255, 255, 255, 0.08);
-    color: #c7d2fe;
+@keyframes form-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
-.schedule-form :deep(.el-form-item__label) {
-    font-size: 0.82rem;
-    font-weight: 500;
-    color: #475569;
-}
+/* Diálogo con cuerpo desplazable */
 
-.schedule-form :deep(.el-form-item) {
-    margin-bottom: 0;
-}
-
-.schedule-form :deep(.el-input-number) {
-    width: 100%;
-}
-
-:global(.schedule-dialog) {
+:global(html .ios-dialog.schedule-dialog) {
     display: flex;
     flex-direction: column;
     max-height: 92vh;
 }
 
-:global(.schedule-dialog .el-dialog__body) {
-    overflow-y: auto;
+:global(html .ios-dialog.schedule-dialog .el-dialog__header),
+:global(html .ios-dialog.schedule-dialog .el-dialog__footer) {
+    flex: 0 0 auto;
+}
+
+:global(html .ios-dialog.schedule-dialog .el-dialog__body) {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-x: hidden;
+    overflow-y: auto;
     overscroll-behavior: contain;
+}
+
+@media (max-width: 820px) {
+    .form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .form-block__actions {
+        width: 100%;
+        margin-left: 0;
+    }
 }
 
 @media (max-width: 780px) {
@@ -857,16 +1002,20 @@ async function submit() {
     }
 
     .day-row {
-        margin-bottom: 6px;
-        padding: 10px 12px;
-        border-color: #eef2f7;
-        background: #fff;
+        margin-bottom: 0.35rem;
+        padding: 0.6rem 0.7rem;
+        border-color: var(--ios-hairline);
+        background-color: var(--ios-srf-solid);
+    }
+
+    .day-row--rest {
+        background-color: var(--ios-srf-tint);
     }
 
     .day-row__toggle {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 0.45rem;
         width: 100%;
         padding: 0;
         border: 0;
@@ -892,19 +1041,19 @@ async function submit() {
     }
 
     .day-row__summary {
-        font-size: 0.66rem;
-        white-space: nowrap;
         overflow: hidden;
+        font-size: 0.68rem;
         text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .day-row__fields {
         display: none;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-        margin-top: 10px;
-        padding-top: 10px;
-        border-top: 1px dashed #eef2f7;
+        gap: 0.6rem;
+        margin-top: 0.6rem;
+        padding-top: 0.6rem;
+        border-top: 1px dashed var(--ios-hairline);
     }
 
     .day-row.is-open .day-row__fields {
@@ -920,7 +1069,7 @@ async function submit() {
     .day-row__total {
         flex-direction: column;
         align-items: stretch;
-        gap: 4px;
+        gap: 0.25rem;
     }
 
     .day-row__switch {
@@ -941,7 +1090,7 @@ async function submit() {
         font-weight: 700;
         letter-spacing: 0.07em;
         text-transform: uppercase;
-        color: #94a3b8;
+        color: var(--ios-text-faint);
     }
 
     .day-row__unit {
@@ -954,96 +1103,33 @@ async function submit() {
 }
 
 @media (max-width: 520px) {
-    .day-row__total {
-        grid-column: 1 / -1;
-        align-items: flex-start;
-    }
-
-    .identity-card,
-    .days-card {
-        padding: 12px;
-        border-radius: 14px;
-    }
-
-    .identity-card {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 10px;
-    }
-
-    .identity-card__fields {
-        min-width: 0;
-    }
-
-    .identity-card__status {
-        width: 100%;
-        justify-content: space-between;
-        padding: 8px 12px;
-    }
-
-    .days-card__head {
-        gap: 8px;
-        margin-bottom: 10px;
-    }
-
-    .days-card__presets {
-        width: 100%;
+    .form-block {
+        padding: 0.85rem;
+        border-radius: 1.1rem;
     }
 
     .preset-chip {
-        padding: 4px 10px;
+        padding: 0.35rem 0.65rem;
         font-size: 0.7rem;
     }
 
-    .schedule-form :deep(.el-form-item__label) {
-        font-size: 0.78rem;
+    .copy-day {
+        flex: 1 1 100%;
+    }
+
+    .day-row__total {
+        grid-column: 1 / -1;
     }
 
     .weekly-summary {
-        gap: 10px;
-        padding: 14px;
-        border-radius: 14px;
-    }
-
-    .weekly-summary__icon {
-        width: 36px;
-        height: 36px;
-        border-radius: 11px;
+        gap: 0.6rem;
+        padding: 0.8rem 0.9rem;
+        border-radius: 1.1rem;
     }
 
     .weekly-summary__value {
-        font-size: 1.25rem;
-    }
-
-    .weekly-summary__pill {
-        font-size: 0.68rem;
-        padding: 4px 10px;
-    }
-
-    :global(.schedule-dialog) {
-        width: 94vw !important;
-        max-height: 90vh;
-    }
-
-    :global(.schedule-dialog .el-dialog__header) {
-        margin-right: 0;
-        padding: 14px 16px 10px;
-    }
-
-    :global(.schedule-dialog .el-dialog__body) {
-        padding: 0 16px 12px;
-    }
-
-    :global(.schedule-dialog .el-dialog__footer) {
-        display: flex;
-        flex-direction: column-reverse;
-        gap: 8px;
-        padding: 12px 16px;
-    }
-
-    :global(.schedule-dialog .el-dialog__footer .el-button) {
-        width: 100%;
-        margin-left: 0;
+        font-size: 1.2rem;
     }
 }
 </style>
+

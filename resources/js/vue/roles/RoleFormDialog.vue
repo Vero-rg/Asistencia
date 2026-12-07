@@ -315,9 +315,9 @@ async function submit() {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 18px;
     padding: 16px 18px;
-    border: 1px solid #eef2f7;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 16px;
-    background: #f8fafc;
+    background: var(--ios-srf-muted);
 }
 
 .identity-card :deep(.el-form-item) {
@@ -327,12 +327,12 @@ async function submit() {
 .role-form :deep(.el-form-item__label) {
     font-size: 0.82rem;
     font-weight: 500;
-    color: #475569;
+    color: var(--ios-text-3);
 }
 
 .permissions-card {
     padding: 16px 18px;
-    border: 1px solid #eef2f7;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 16px;
 }
 
@@ -349,13 +349,13 @@ async function submit() {
     margin: 0;
     font-size: 0.95rem;
     font-weight: 650;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .permissions-card__hint {
     margin: 2px 0 0;
     font-size: 0.76rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .permissions-card__actions {
@@ -368,17 +368,17 @@ async function submit() {
 .permissions-card__count {
     padding: 3px 10px;
     border-radius: 999px;
-    background: #eef2ff;
+    background: var(--ios-tint-soft);
     font-size: 0.7rem;
     font-weight: 700;
-    color: #4338ca;
+    color: var(--ios-tint-strong);
 }
 
 .permissions-card__error {
     margin: 0 0 10px;
     font-size: 0.76rem;
     font-weight: 500;
-    color: #e11d48;
+    color: var(--ios-danger-text);
 }
 
 .module-grid {
@@ -388,9 +388,9 @@ async function submit() {
 }
 
 .module-card {
-    border: 1px solid #e6eaf2;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 14px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     overflow: hidden;
 }
 
@@ -400,8 +400,8 @@ async function submit() {
     justify-content: space-between;
     gap: 10px;
     padding: 10px 14px;
-    background: #f8fafc;
-    border-bottom: 1px solid #eef2f7;
+    background: var(--ios-srf-muted);
+    border-bottom: 1px solid var(--ios-line-soft);
 }
 
 .module-card__title {
@@ -410,23 +410,23 @@ async function submit() {
     gap: 8px;
     font-size: 0.82rem;
     font-weight: 650;
-    color: #1e293b;
+    color: var(--ios-text-deep);
 }
 
 .module-card__dot {
     width: 8px;
     height: 8px;
     border-radius: 999px;
-    background: #6366f1;
+    background: var(--ios-accent-from);
 }
 
 .module-card__count {
     padding: 1px 8px;
     border-radius: 999px;
-    background: #eef2f7;
+    background: var(--ios-srf-alt);
     font-size: 0.66rem;
     font-weight: 700;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 .module-card__list {
@@ -452,12 +452,12 @@ async function submit() {
 .module-card__name {
     font-size: 0.8rem;
     font-weight: 500;
-    color: #334155;
+    color: var(--ios-text-2);
 }
 
 .module-card__key {
     font-size: 0.66rem;
-    color: #a8b3c4;
+    color: var(--ios-text-faint);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -468,10 +468,10 @@ async function submit() {
     margin-top: 12px;
     padding: 6px 12px;
     border-radius: 10px;
-    background: #fffbeb;
+    background: var(--ios-warning-soft);
     font-size: 0.74rem;
     font-weight: 500;
-    color: #b45309;
+    color: var(--ios-warning-text-2);
 }
 
 .role-form :deep(.el-alert__title) {

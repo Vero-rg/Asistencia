@@ -131,6 +131,27 @@
             <path d="m9.5 6 6 6-6 6" />
             @break
 
+        @case('chevrons-left')
+            <path d="m11 17-5-5 5-5" />
+            <path d="m18 17-5-5 5-5" />
+            @break
+
+        @case('sun')
+            <circle cx="12" cy="12" r="4.2" />
+            <path d="M12 3v2.2" />
+            <path d="M12 18.8V21" />
+            <path d="M4.6 4.6 6.2 6.2" />
+            <path d="M17.8 17.8l1.6 1.6" />
+            <path d="M3 12h2.2" />
+            <path d="M18.8 12H21" />
+            <path d="M4.6 19.4 6.2 17.8" />
+            <path d="M17.8 6.2l1.6-1.6" />
+            @break
+
+        @case('moon')
+            <path d="M20.5 14.3A8.5 8.5 0 1 1 9.7 3.5a7 7 0 0 0 10.8 10.8Z" />
+            @break
+
         @case('monitor')
             <rect x="2.5" y="4" width="19" height="12.5" rx="2" />
             <path d="M8.5 20.5h7" />

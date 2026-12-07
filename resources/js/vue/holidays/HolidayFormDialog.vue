@@ -209,7 +209,7 @@ async function submit() {
 .holiday-form :deep(.el-form-item__label) {
     font-size: 0.82rem;
     font-weight: 500;
-    color: #475569;
+    color: var(--ios-text-3);
 }
 
 .holiday-form :deep(.el-alert__title) {

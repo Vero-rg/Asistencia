@@ -5,17 +5,15 @@ import {
     ArrowDown,
     ArrowUp,
     Connection,
-    Delete,
-    EditPen,
     Key,
     Lock,
     Management,
     Plus,
-    Refresh,
     Search,
     UserFilled,
 } from '@element-plus/icons-vue';
 
+import IconAction from '../components/IconAction.vue';
 import PermissionFormDialog from './PermissionFormDialog.vue';
 import RoleFormDialog from './RoleFormDialog.vue';
 import { errorMessage, sendDelete } from './api';
@@ -357,7 +355,6 @@ async function confirmDeletePermission(permission) {
                 />
 
                 <div class="toolbar__actions">
-                    <el-button :icon="Refresh" @click="search = ''">Limpiar</el-button>
                     <el-button type="primary" :icon="Plus" @click="openCreateRole">Nuevo rol</el-button>
                 </div>
             </div>
@@ -412,31 +409,28 @@ async function confirmDeletePermission(permission) {
                         <span class="role-card__count">{{ role.permissions_count }} permiso(s)</span>
 
                         <div class="role-card__actions">
-                            <el-tooltip content="Editar rol" placement="top">
-                                <el-button link type="primary" :icon="EditPen" @click="openEditRole(role)" />
-                            </el-tooltip>
+                            <IconAction
+                                icon="edit"
+                                :label="`Editar ${role.name}`"
+                                hint="Editar rol"
+                                @click="openEditRole(role)"
+                            />
 
-                            <el-tooltip
-                                :content="
+                            <IconAction
+                                icon="trash"
+                                tone="danger"
+                                :label="`Eliminar ${role.name}`"
+                                :hint="
                                     role.is_admin
                                         ? 'El rol Administrador no se puede eliminar'
                                         : role.users_count > 0
                                           ? 'Tiene usuarios asignados; reasígnalos primero'
                                           : 'Eliminar rol'
                                 "
-                                placement="top"
-                            >
-                                <span>
-                                    <el-button
-                                        link
-                                        type="danger"
-                                        :icon="Delete"
-                                        :disabled="role.is_admin || role.users_count > 0"
-                                        :loading="deletingRoleId === role.id"
-                                        @click="confirmDeleteRole(role)"
-                                    />
-                                </span>
-                            </el-tooltip>
+                                :disabled="role.is_admin || role.users_count > 0"
+                                :loading="deletingRoleId === role.id"
+                                @click="confirmDeleteRole(role)"
+                            />
                         </div>
                     </footer>
                 </article>
@@ -475,9 +469,6 @@ async function confirmDeletePermission(permission) {
                 </el-select>
 
                 <div class="toolbar__actions">
-                    <el-button :icon="Refresh" @click="permissionSearch = ''; moduleFilter = ''">
-                        Limpiar
-                    </el-button>
                     <el-button type="primary" :icon="Plus" @click="openCreatePermission">
                         <span class="btn-label-full">Nuevo permiso</span>
                         <span class="btn-label-short">Nuevo</span>
@@ -516,23 +507,21 @@ async function confirmDeletePermission(permission) {
                             </span>
 
                             <div class="permission-row__actions">
-                                <el-tooltip content="Editar permiso" placement="top">
-                                    <el-button
-                                        link
-                                        type="primary"
-                                        :icon="EditPen"
-                                        @click="openEditPermission(permission)"
-                                    />
-                                </el-tooltip>
-                                <el-tooltip content="Eliminar permiso" placement="top">
-                                    <el-button
-                                        link
-                                        type="danger"
-                                        :icon="Delete"
-                                        :loading="deletingPermissionId === permission.id"
-                                        @click="confirmDeletePermission(permission)"
-                                    />
-                                </el-tooltip>
+                                <IconAction
+                                    icon="edit"
+                                    :label="`Editar ${permission.name}`"
+                                    hint="Editar permiso"
+                                    @click="openEditPermission(permission)"
+                                />
+
+                                <IconAction
+                                    icon="trash"
+                                    tone="danger"
+                                    :label="`Eliminar ${permission.name}`"
+                                    hint="Eliminar permiso"
+                                    :loading="deletingPermissionId === permission.id"
+                                    @click="confirmDeletePermission(permission)"
+                                />
                             </div>
                         </article>
                     </div>
@@ -594,9 +583,9 @@ async function confirmDeletePermission(permission) {
     gap: 10px;
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--ios-line);
     border-radius: 14px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
     cursor: pointer;
     text-align: left;
@@ -616,16 +605,16 @@ async function confirmDeletePermission(permission) {
     gap: 4px;
     padding: 3px 8px;
     border-radius: 999px;
-    background: #f1f5f9;
+    background: var(--ios-srf-soft);
     font-size: 0.68rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--ios-text-3);
     white-space: nowrap;
 }
 
 .stats-summary__chip strong {
     font-size: 0.82rem;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .stats-summary__toggle {
@@ -637,7 +626,7 @@ async function confirmDeletePermission(permission) {
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: #6366f1;
+    color: var(--ios-tint-fg);
     white-space: nowrap;
 }
 
@@ -652,9 +641,9 @@ async function confirmDeletePermission(permission) {
     align-items: center;
     gap: 14px;
     padding: 16px 18px;
-    border: 1px solid #e6eaf2;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 16px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
 }
 
@@ -669,23 +658,23 @@ async function confirmDeletePermission(permission) {
 }
 
 .stat-card--indigo .stat-card__icon {
-    background: #eef2ff;
-    color: #4f46e5;
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-fg);
 }
 
 .stat-card--violet .stat-card__icon {
-    background: #f5f3ff;
-    color: #7c3aed;
+    background: var(--ios-violet-soft);
+    color: var(--ios-violet);
 }
 
 .stat-card--amber .stat-card__icon {
-    background: #fffbeb;
-    color: #d97706;
+    background: var(--ios-warning-soft);
+    color: var(--ios-warning-text-3);
 }
 
 .stat-card--emerald .stat-card__icon {
-    background: #ecfdf5;
-    color: #059669;
+    background: var(--ios-success-soft);
+    color: var(--ios-success-text-2);
 }
 
 .stat-card__body {
@@ -698,13 +687,13 @@ async function confirmDeletePermission(permission) {
     margin: 0;
     font-size: 1.45rem;
     font-weight: 650;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .stat-card__label {
     margin: 0;
     font-size: 0.76rem;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 /* Pestañas */
@@ -715,7 +704,7 @@ async function confirmDeletePermission(permission) {
     width: fit-content;
     padding: 4px;
     border-radius: 14px;
-    background: #eef2f7;
+    background: var(--ios-srf-alt);
 }
 
 .module-tabs__button {
@@ -729,7 +718,7 @@ async function confirmDeletePermission(permission) {
     font: inherit;
     font-size: 0.85rem;
     font-weight: 600;
-    color: #64748b;
+    color: var(--ios-text-muted);
     cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -743,12 +732,12 @@ async function confirmDeletePermission(permission) {
 }
 
 .module-tabs__button:hover {
-    color: #334155;
+    color: var(--ios-text-2);
 }
 
 .module-tabs__button--active {
-    background: #fff;
-    color: #0f172a;
+    background: var(--ios-srf-solid);
+    color: var(--ios-text);
     box-shadow: 0 10px 20px -16px rgba(15, 23, 42, 0.55);
 }
 
@@ -760,15 +749,15 @@ async function confirmDeletePermission(permission) {
     height: 20px;
     padding: 0 6px;
     border-radius: 999px;
-    background: #e2e8f0;
+    background: var(--ios-srf-strong);
     font-size: 0.68rem;
     font-weight: 700;
-    color: #475569;
+    color: var(--ios-text-3);
 }
 
 .module-tabs__button--active .module-tabs__count {
-    background: #e0e7ff;
-    color: #4338ca;
+    background: var(--ios-tint-soft-2);
+    color: var(--ios-tint-strong);
 }
 
 /* Paneles */
@@ -777,9 +766,9 @@ async function confirmDeletePermission(permission) {
     flex-direction: column;
     gap: 16px;
     padding: 20px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--ios-line);
     border-radius: 18px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     box-shadow: 0 20px 45px -38px rgba(15, 23, 42, 0.45);
 }
 
@@ -817,24 +806,24 @@ async function confirmDeletePermission(permission) {
     flex-direction: column;
     gap: 12px;
     padding: 16px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--ios-line);
     border-radius: 18px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     box-shadow: 0 22px 44px -42px rgba(15, 23, 42, 0.55);
     transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
 .role-card:hover {
     transform: translateY(-2px);
-    border-color: #dbe1ec;
+    border-color: var(--ios-line);
     box-shadow: 0 28px 50px -40px rgba(15, 23, 42, 0.6);
 }
 
 .role-card--admin {
     background:
         radial-gradient(120% 140% at 100% 0%, rgba(251, 191, 36, 0.12) 0%, rgba(255, 255, 255, 0) 55%),
-        #fff;
-    border-color: #fde68a;
+        var(--ios-srf-solid);
+    border-color: var(--ios-warning-line);
 }
 
 .role-card__head {
@@ -851,13 +840,13 @@ async function confirmDeletePermission(permission) {
     height: 40px;
     flex-shrink: 0;
     border-radius: 12px;
-    background: #eef2ff;
-    color: #4f46e5;
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-fg);
 }
 
 .role-card--admin .role-card__icon {
-    background: #fffbeb;
-    color: #d97706;
+    background: var(--ios-warning-soft);
+    color: var(--ios-warning-text-3);
 }
 
 .role-card__title {
@@ -876,7 +865,7 @@ async function confirmDeletePermission(permission) {
     margin: 0;
     font-size: 0.98rem;
     font-weight: 650;
-    color: #0f172a;
+    color: var(--ios-text);
     overflow-wrap: anywhere;
 }
 
@@ -885,10 +874,10 @@ async function confirmDeletePermission(permission) {
     margin-top: 2px;
     padding: 1px 7px;
     border-radius: 6px;
-    background: #f1f5f9;
+    background: var(--ios-srf-soft);
     font-size: 0.66rem;
     font-weight: 600;
-    color: #64748b;
+    color: var(--ios-text-muted);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -898,10 +887,10 @@ async function confirmDeletePermission(permission) {
     gap: 4px;
     padding: 3px 9px;
     border-radius: 999px;
-    background: #f1f5f9;
+    background: var(--ios-srf-soft);
     font-size: 0.7rem;
     font-weight: 700;
-    color: #475569;
+    color: var(--ios-text-3);
     white-space: nowrap;
 }
 
@@ -909,7 +898,7 @@ async function confirmDeletePermission(permission) {
     margin: 0;
     font-size: 0.78rem;
     line-height: 1.5;
-    color: #64748b;
+    color: var(--ios-text-muted);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -938,18 +927,18 @@ async function confirmDeletePermission(permission) {
 }
 
 .coverage-chip--full {
-    background: #ecfdf5;
-    color: #047857;
+    background: var(--ios-success-soft);
+    color: var(--ios-success-text);
 }
 
 .coverage-chip--partial {
-    background: #eef2ff;
-    color: #4338ca;
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
 }
 
 .coverage-chip--none {
-    background: #f1f5f9;
-    color: #94a3b8;
+    background: var(--ios-srf-soft);
+    color: var(--ios-text-faint);
 }
 
 .role-card__foot {
@@ -958,18 +947,19 @@ async function confirmDeletePermission(permission) {
     gap: 10px;
     margin-top: auto;
     padding-top: 12px;
-    border-top: 1px solid #eef2f7;
+    border-top: 1px solid var(--ios-line-soft);
 }
 
 .role-card__count {
     font-size: 0.72rem;
     font-weight: 700;
-    color: #475569;
+    color: var(--ios-text-3);
 }
 
 .role-card__actions {
     display: flex;
-    gap: 2px;
+    align-items: center;
+    gap: 4px;
     margin-left: auto;
 }
 
@@ -991,22 +981,22 @@ async function confirmDeletePermission(permission) {
     margin: 0;
     font-size: 0.92rem;
     font-weight: 700;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .permission-group__count {
     padding: 2px 9px;
     border-radius: 999px;
-    background: #eef2f7;
+    background: var(--ios-srf-alt);
     font-size: 0.68rem;
     font-weight: 700;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 .permission-group__line {
     flex: 1;
     height: 1px;
-    background: linear-gradient(to right, #e2e8f0, rgba(226, 232, 240, 0));
+    background: linear-gradient(to right, var(--ios-srf-strong), rgba(226, 232, 240, 0));
 }
 
 .permission-list {
@@ -1020,15 +1010,15 @@ async function confirmDeletePermission(permission) {
     align-items: flex-start;
     gap: 12px;
     padding: 12px 14px;
-    border: 1px solid #eef2f7;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 14px;
-    background: #fcfdff;
+    background: var(--ios-srf-tint);
     transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .permission-row:hover {
-    border-color: #dbe1ec;
-    background: #fff;
+    border-color: var(--ios-line);
+    background: var(--ios-srf-solid);
 }
 
 .permission-row__icon {
@@ -1039,8 +1029,8 @@ async function confirmDeletePermission(permission) {
     height: 30px;
     flex-shrink: 0;
     border-radius: 9px;
-    background: #eef2ff;
-    color: #4f46e5;
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-fg);
 }
 
 .permission-row__body {
@@ -1058,16 +1048,16 @@ async function confirmDeletePermission(permission) {
 .permission-row__name {
     font-size: 0.85rem;
     font-weight: 600;
-    color: #1e293b;
+    color: var(--ios-text-deep);
 }
 
 .permission-row__key {
     padding: 1px 7px;
     border-radius: 6px;
-    background: #f1f5f9;
+    background: var(--ios-srf-soft);
     font-size: 0.66rem;
     font-weight: 600;
-    color: #64748b;
+    color: var(--ios-text-muted);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -1075,22 +1065,23 @@ async function confirmDeletePermission(permission) {
     margin: 4px 0 0;
     font-size: 0.76rem;
     line-height: 1.45;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .permission-row__roles {
     padding: 3px 10px;
     border-radius: 999px;
-    background: #f1f5f9;
+    background: var(--ios-srf-soft);
     font-size: 0.68rem;
     font-weight: 700;
-    color: #475569;
+    color: var(--ios-text-3);
     white-space: nowrap;
 }
 
 .permission-row__actions {
     display: flex;
-    gap: 2px;
+    align-items: center;
+    gap: 4px;
 }
 
 .empty-panel {

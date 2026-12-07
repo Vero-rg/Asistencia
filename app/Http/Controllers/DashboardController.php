@@ -28,6 +28,7 @@ class DashboardController extends Controller
         $period = PayrollPeriod::forDate($settings, $today);
 
         $periodIncidents = Incident::query()
+            ->where('type', '!=', Incident::TYPE_RETARDO)
             ->whereBetween('occurred_on', [$period->start->toDateString(), $period->end->toDateString()])
             ->get();
 
@@ -41,9 +42,14 @@ class DashboardController extends Controller
             ->take(3)
             ->get();
 
-        $retardoMinutes = (int) $periodIncidents
-            ->where('type', Incident::TYPE_RETARDO)
-            ->sum('minutes');
+        // Lateness is derived from the attendance check-in, the schedule and the tolerance.
+        $lateRecords = AttendanceRecord::query()
+            ->with('user.schedule.days')
+            ->whereBetween('date', [$period->start->toDateString(), $period->end->toDateString()])
+            ->get()
+            ->filter(fn (AttendanceRecord $record): bool => $this->lateMinutes($record) > $settings->toleranceMinutes());
+
+        $retardoMinutes = (int) $lateRecords->sum(fn (AttendanceRecord $record): int => $this->lateMinutes($record));
 
         return view('dashboard', [
             'user' => $user,
@@ -62,7 +68,7 @@ class DashboardController extends Controller
             ],
             'incidentSummary' => [
                 'total' => $periodIncidents->count(),
-                'retardos' => $periodIncidents->where('type', Incident::TYPE_RETARDO)->count(),
+                'retardos' => $lateRecords->count(),
                 'retardoMinutes' => $retardoMinutes,
                 'retardoMinutesLabel' => $this->durationLabel($retardoMinutes),
                 'faltas' => $periodIncidents->where('type', Incident::TYPE_FALTA)->count(),
@@ -125,6 +131,17 @@ class DashboardController extends Controller
 
     /**
      * Format a duration in minutes, e.g. "1 h 25 min".
+     */
+    /**
+     * Minutes late of an attendance record against the employee schedule.
+     */
+    protected function lateMinutes(AttendanceRecord $record): int
+    {
+        return (int) ($record->lateMinutesFor($record->user->scheduleDayFor($record->date)) ?? 0);
+    }
+
+    /**
+     * Human readable duration used by the dashboard cards.
      */
     protected function durationLabel(int $minutes): string
     {

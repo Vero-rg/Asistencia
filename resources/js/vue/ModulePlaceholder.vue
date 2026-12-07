@@ -66,11 +66,11 @@ defineProps({
 <style scoped>
 .placeholder-card {
     border-radius: 14px;
-    border-color: #e2e8f0;
+    border-color: var(--ios-line);
 }
 
 .placeholder-card :deep(.el-card__header) {
-    border-bottom-color: #e2e8f0;
+    border-bottom-color: var(--ios-line);
     padding: 20px 24px;
 }
 
@@ -90,14 +90,14 @@ defineProps({
 
 .placeholder-header__icon {
     border-radius: 10px;
-    background: #eef2ff;
-    color: #6366f1;
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-fg);
     padding: 6px;
 }
 
 .placeholder-header__eyebrow {
     margin: 0;
-    color: #6366f1;
+    color: var(--ios-tint-fg);
     font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0.08em;
@@ -106,7 +106,7 @@ defineProps({
 
 .placeholder-header__title {
     margin: 2px 0 0;
-    color: #0f172a;
+    color: var(--ios-text);
     font-size: 1.05rem;
     font-weight: 600;
 }
@@ -114,7 +114,7 @@ defineProps({
 .placeholder-header__description {
     margin: 6px 0 0;
     max-width: 42rem;
-    color: #64748b;
+    color: var(--ios-text-muted);
     font-size: 0.875rem;
     line-height: 1.5;
 }

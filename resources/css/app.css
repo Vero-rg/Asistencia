@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 @import './ios.css';
+@import './dark.css';
+@import './sidebar.css';
 
 @plugin '@tailwindcss/forms';
 

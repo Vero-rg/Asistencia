@@ -16,7 +16,7 @@
             <h1 class="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{{ $title }}</h1>
             @if ($description)
                 <p @class([
-                    'mt-1 max-w-2xl text-sm text-slate-500',
+                    'mt-1 max-w-4xl text-sm text-pretty text-slate-500',
                     'hidden sm:block' => $hideDescriptionOnMobile,
                 ])>{{ $description }}</p>
             @endif

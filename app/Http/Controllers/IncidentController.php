@@ -184,7 +184,9 @@ class IncidentController extends Controller
             ->pluck('date')
             ->countBy(fn ($date) => CarbonImmutable::parse((string) $date)->toDateString());
 
+        // Lateness is derived from the attendance record, so it is not counted as an incident.
         $incidents = Incident::query()
+            ->where('type', '!=', Incident::TYPE_RETARDO)
             ->whereBetween('occurred_on', [$from, $to])
             ->pluck('occurred_on')
             ->countBy(fn ($date) => CarbonImmutable::parse((string) $date)->toDateString());
@@ -230,12 +232,13 @@ class IncidentController extends Controller
             ->whereBetween('date', [$from, $to])
             ->orderBy('date')
             ->get()
-            ->map(fn (AttendanceRecord $record) => $this->presentAttendance($record))
+            ->map(fn (AttendanceRecord $record) => $this->presentAttendance($record, $settings))
             ->values()
             ->all();
 
         $incidents = Incident::query()
             ->with(['user', 'comments.user'])
+            ->where('type', '!=', Incident::TYPE_RETARDO)
             ->whereBetween('occurred_on', [$from, $to])
             ->orderBy('occurred_on')
             ->get();
@@ -243,6 +246,7 @@ class IncidentController extends Controller
         return [
             'period' => $period->toArray($settings),
             'settings' => $this->presentSettings($settings),
+            'navigation' => $this->periodNavigation($settings, $period),
             'days' => $period->eachDay()
                 ->map(fn (CarbonImmutable $day) => [
                     'date' => $day->toDateString(),
@@ -265,10 +269,8 @@ class IncidentController extends Controller
                 ->map(fn (Incident $incident) => $this->presentIncident($incident))
                 ->values()
                 ->all(),
-            'incidentTypes' => $this->options(Incident::types()),
-            'incidentStatuses' => $this->options(Incident::statuses()),
-            'attendanceStatuses' => $this->options(AttendanceRecord::statuses()),
-            'summary' => $this->periodSummary($attendance, $incidents, $settings),
+            'incidentTypes' => $this->options(Incident::selectableTypes()),
+            'summary' => $this->periodSummary($attendance, $incidents),
             'urls' => [
                 'index' => route('incidents.index'),
                 'refresh' => route('incidents.period.refresh', ['start' => $from, 'end' => $to]),
@@ -280,19 +282,47 @@ class IncidentController extends Controller
     }
 
     /**
+     * Previous and next periods around the given one, ready to link.
+     *
+     * @return array{previous: array<string, mixed>, next: array<string, mixed>}
+     */
+    protected function periodNavigation(PayrollSetting $settings, PayrollPeriod $period): array
+    {
+        return [
+            'previous' => $this->periodLink($settings, PayrollPeriod::forDate($settings, $period->start->subDay())),
+            'next' => $this->periodLink($settings, PayrollPeriod::forDate($settings, $period->end->addDay())),
+        ];
+    }
+
+    /**
+     * Period payload plus the URL of its attendance grid.
+     *
+     * @return array<string, mixed>
+     */
+    protected function periodLink(PayrollSetting $settings, PayrollPeriod $period): array
+    {
+        return [
+            ...$period->toArray($settings),
+            'url' => route('incidents.period', [
+                'start' => $period->start->toDateString(),
+                'end' => $period->end->toDateString(),
+            ]),
+        ];
+    }
+
+    /**
      * Period totals used by the summary chips.
      *
      * @param  array<int, array<string, mixed>>  $attendance
      * @param  Collection<int, Incident>  $incidents
      * @return array<string, mixed>
      */
-    protected function periodSummary(array $attendance, Collection $incidents, PayrollSetting $settings): array
+    protected function periodSummary(array $attendance, Collection $incidents): array
     {
         $worked = array_sum(array_map(fn (array $row) => (int) ($row['worked_minutes'] ?? 0), $attendance));
         $overtime = array_sum(array_map(fn (array $row) => (int) ($row['overtime_minutes'] ?? 0), $attendance));
-        $retardos = $incidents->where('type', Incident::TYPE_RETARDO);
-        $lateMinutes = $retardos->sum(fn (Incident $incident) => (int) $incident->minutes);
-        $overTolerance = $retardos->filter(fn (Incident $incident) => (int) $incident->minutes > $settings->toleranceMinutes());
+        $lateRows = collect($attendance)->filter(fn (array $row): bool => (bool) ($row['late_exceeds'] ?? false));
+        $lateMinutes = $lateRows->sum(fn (array $row): int => (int) ($row['late_minutes'] ?? 0));
 
         $employees = collect($attendance)->pluck('user_id')
             ->merge($incidents->pluck('user_id'))
@@ -304,8 +334,7 @@ class IncidentController extends Controller
             'attendance_count' => count($attendance),
             'incidents_count' => $incidents->count(),
             'pending_count' => $incidents->where('status', Incident::STATUS_PENDING)->count(),
-            'retardos_count' => $retardos->count(),
-            'retardos_over_tolerance' => $overTolerance->count(),
+            'retardos_count' => $lateRows->count(),
             'late_minutes' => $lateMinutes,
             'late_label' => Schedule::formatMinutes($lateMinutes),
             'worked_minutes' => $worked,
@@ -340,7 +369,7 @@ class IncidentController extends Controller
      */
     public function update(IncidentRequest $request, Incident $incident, SyncIncidentDay $syncDay): JsonResponse
     {
-        $incident->update($this->incidentData($request));
+        $incident->update($this->incidentData($request, $incident));
 
         $removed = $this->syncAbsence($incident, $syncDay);
 
@@ -473,12 +502,20 @@ class IncidentController extends Controller
     {
         $data = $request->validated();
         $removedIncidents = $syncDay->forAttendance((int) $data['user_id'], (string) $data['date']);
-        $record = AttendanceRecord::create($data)->load('user');
+        $settings = PayrollSetting::current();
+
+        $record = new AttendanceRecord($data);
+        $record->status = $data['status'] ?? $record->derivedStatus(
+            User::find($data['user_id'])?->scheduleDayFor(CarbonImmutable::parse((string) $data['date'])),
+            $settings->toleranceMinutes(),
+        );
+        $record->save();
+        $record->load(['user.schedule.days']);
 
         return response()->json([
             'message' => 'Registro de asistencia guardado.'.$this->removedIncidentsMessage($removedIncidents),
             'removed_incidents' => $removedIncidents,
-            'record' => $this->presentAttendance($record),
+            'record' => $this->presentAttendance($record, $settings),
         ], 201);
     }
 
@@ -490,14 +527,23 @@ class IncidentController extends Controller
         AttendanceRecord $record,
         SyncIncidentDay $syncDay,
     ): JsonResponse {
-        $record->update($request->validated());
-        $record->load('user');
+        $data = $request->validated();
+        $settings = PayrollSetting::current();
+
+        $record->fill($data);
+        $record->load(['user.schedule.days']);
+        $record->status = $data['status'] ?? $record->derivedStatus(
+            $record->user->scheduleDayFor($record->date),
+            $settings->toleranceMinutes(),
+        );
+        $record->save();
+
         $removedIncidents = $syncDay->forAttendance((int) $record->user_id, $record->date->toDateString());
 
         return response()->json([
             'message' => 'Registro de asistencia actualizado.'.$this->removedIncidentsMessage($removedIncidents),
             'removed_incidents' => $removedIncidents,
-            'record' => $this->presentAttendance($record),
+            'record' => $this->presentAttendance($record, $settings),
         ]);
     }
 
@@ -568,13 +614,13 @@ class IncidentController extends Controller
     /**
      * @return array<string, mixed>
      */
-    protected function incidentData(IncidentRequest $request): array
+    protected function incidentData(IncidentRequest $request, ?Incident $incident = null): array
     {
         $data = $request->validated();
 
-        if ($data['type'] !== Incident::TYPE_RETARDO) {
-            $data['minutes'] = null;
-        }
+        // Lateness is derived from the attendance record, never stored as an incident.
+        $data['minutes'] = null;
+        $data['status'] ??= $incident?->status ?? Incident::STATUS_PENDING;
 
         return $data;
     }
@@ -696,8 +742,10 @@ class IncidentController extends Controller
     /**
      * @return array<string, mixed>
      */
-    protected function presentAttendance(AttendanceRecord $record): array
+    protected function presentAttendance(AttendanceRecord $record, ?PayrollSetting $settings = null): array
     {
+        $settings ??= PayrollSetting::current();
+
         return [
             'id' => $record->id,
             'user_id' => $record->user_id,
@@ -713,7 +761,7 @@ class IncidentController extends Controller
             'meal_out' => $record->mealOutLabel(),
             'meal_in' => $record->mealInLabel(),
             'check_out' => $record->checkOutLabel(),
-            ...$this->attendanceMetrics($record),
+            ...$this->attendanceMetrics($record, $settings),
             'status' => $record->status,
             'status_label' => $record->statusLabel(),
             'notes' => $record->notes,
@@ -723,13 +771,13 @@ class IncidentController extends Controller
     }
 
     /**
-     * Worked, meal and overtime minutes for an attendance record.
+     * Worked, meal, overtime and lateness data for an attendance record.
      *
      * @return array<string, mixed>
      */
-    protected function attendanceMetrics(AttendanceRecord $record): array
+    protected function attendanceMetrics(AttendanceRecord $record, PayrollSetting $settings): array
     {
-        $day = $record->user->schedule?->days->firstWhere('day_of_week', $record->date->isoWeekday());
+        $day = $record->user->scheduleDayFor($record->date);
         $scheduled = $day?->is_working_day ? $day->durationMinutes() : 0;
 
         $meal = $this->minutesBetween($record->meal_out, $record->meal_in);
@@ -737,11 +785,20 @@ class IncidentController extends Controller
         $worked = $span === null ? null : max(0, $span - ($meal ?? 0));
         $overtime = ($worked !== null && $scheduled > 0) ? max(0, $worked - $scheduled) : 0;
 
+        $tolerance = $settings->toleranceMinutes();
+        $late = $record->lateMinutesFor($day);
+        $lateMinutes = $late !== null && $late > 0 ? $late : 0;
+
         return [
             'meal_minutes' => $meal,
             'meal_label' => $meal !== null ? Schedule::formatMinutes($meal) : null,
             'scheduled_minutes' => $scheduled,
             'scheduled_label' => $scheduled > 0 ? Schedule::formatMinutes($scheduled) : null,
+            'scheduled_start_label' => $day?->is_working_day ? $day->startLabel() : null,
+            'late_minutes' => $lateMinutes,
+            'late_label' => $lateMinutes > 0 ? Schedule::formatMinutes($lateMinutes) : null,
+            'late_exceeds' => $lateMinutes > $tolerance,
+            'tolerance_minutes' => $tolerance,
             'worked_minutes' => $worked,
             'worked_label' => $worked !== null ? Schedule::formatMinutes($worked) : null,
             'overtime_minutes' => $overtime,

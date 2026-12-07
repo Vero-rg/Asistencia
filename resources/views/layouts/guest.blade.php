@@ -7,6 +7,8 @@
 
         <title>{{ config('app.name', 'Asistencia') }}</title>
 
+        <x-theme-script />
+
         @fonts
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -15,6 +17,10 @@
     </head>
     <body class="font-sans antialiased">
         <div class="text-gray-900 dark:text-gray-100">
+            <div class="pointer-events-none fixed inset-x-0 top-4 z-50 flex justify-end px-4 sm:px-6">
+                <x-theme-toggle compact class="pointer-events-auto" />
+            </div>
+
             {{ $slot }}
         </div>
 

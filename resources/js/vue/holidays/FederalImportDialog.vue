@@ -219,7 +219,7 @@ async function importHolidays() {
     font-weight: 700;
     letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .import-toolbar__select {
@@ -228,7 +228,7 @@ async function importHolidays() {
 
 .preview-state,
 .preview-list {
-    border: 1px solid #eef2f7;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 14px;
     padding: 8px;
 }
@@ -250,7 +250,7 @@ async function importHolidays() {
 }
 
 .preview-row:nth-child(odd) {
-    background: #f8fafc;
+    background: var(--ios-srf-muted);
 }
 
 .preview-row--registered {
@@ -266,20 +266,20 @@ async function importHolidays() {
 .preview-row__day {
     font-size: 0.8rem;
     font-weight: 600;
-    color: #1e293b;
+    color: var(--ios-text-deep);
     font-variant-numeric: tabular-nums;
 }
 
 .preview-row__weekday {
     font-size: 0.7rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .preview-row__name {
     flex: 1;
     font-size: 0.82rem;
     font-weight: 500;
-    color: #334155;
+    color: var(--ios-text-2);
 }
 
 .preview-row__tag {
@@ -288,10 +288,10 @@ async function importHolidays() {
     gap: 4px;
     padding: 2px 9px;
     border-radius: 999px;
-    background: #ecfdf5;
+    background: var(--ios-success-soft);
     font-size: 0.68rem;
     font-weight: 600;
-    color: #059669;
+    color: var(--ios-success-text-2);
     white-space: nowrap;
 }
 
@@ -312,13 +312,13 @@ async function importHolidays() {
     margin: 0;
     font-size: 0.9rem;
     font-weight: 650;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .import-summary__hint {
     margin: 2px 0 0;
     font-size: 0.74rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .import-summary :deep(.el-alert) {

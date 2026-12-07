@@ -213,7 +213,7 @@ async function submit() {
 .permission-form :deep(.el-form-item__label) {
     font-size: 0.82rem;
     font-weight: 500;
-    color: #475569;
+    color: var(--ios-text-3);
 }
 
 .permission-form :deep(.el-alert__title) {
@@ -233,10 +233,10 @@ async function submit() {
     gap: 8px;
     margin-bottom: 16px;
     padding: 10px 12px;
-    border: 1px dashed #dbe1ec;
+    border: 1px dashed var(--ios-line);
     border-radius: 12px;
-    background: #f8fafc;
-    color: #64748b;
+    background: var(--ios-srf-muted);
+    color: var(--ios-text-muted);
 }
 
 .key-preview__label {
@@ -244,16 +244,16 @@ async function submit() {
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .key-preview__value {
     padding: 2px 8px;
     border-radius: 6px;
-    background: #eef2ff;
+    background: var(--ios-tint-soft);
     font-size: 0.74rem;
     font-weight: 600;
-    color: #4338ca;
+    color: var(--ios-tint-strong);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 

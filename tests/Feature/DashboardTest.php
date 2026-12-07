@@ -64,6 +64,7 @@ class DashboardTest extends TestCase
             'status' => User::STATUS_ACTIVE,
         ]);
 
+        // El retardo ya no se guarda como incidencia: se deriva de la entrada y el horario.
         Incident::create([
             'user_id' => $employee->id,
             'type' => Incident::TYPE_RETARDO,
@@ -97,7 +98,8 @@ class DashboardTest extends TestCase
             ->assertSee('Usuarios recientes')
             ->assertSee('Accesos rápidos')
             ->assertSee('Brenda Salas')
-            ->assertSee('25 min')
+            ->assertSee('1 h')
+            ->assertDontSee('25 min')
             ->assertSee('Nómina semanal');
 
         // El dashboard debe usar el layout con barra lateral, no el menú superior de Livewire.

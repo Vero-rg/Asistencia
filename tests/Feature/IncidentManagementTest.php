@@ -62,11 +62,10 @@ class IncidentManagementTest extends TestCase
     {
         return array_merge([
             'user_id' => $this->employee->id,
-            'type' => Incident::TYPE_RETARDO,
+            'type' => Incident::TYPE_FALTA,
             'occurred_on' => '2026-12-03',
-            'minutes' => 25,
-            'reason' => 'Llegó tarde por tráfico.',
-            'status' => Incident::STATUS_PENDING,
+            'reason' => 'No se presentó a laborar.',
+            'status' => Incident::STATUS_JUSTIFIED,
         ], $overrides);
     }
 
@@ -80,9 +79,20 @@ class IncidentManagementTest extends TestCase
             'date' => '2026-12-03',
             'check_in' => '09:05',
             'check_out' => '18:00',
-            'status' => AttendanceRecord::STATUS_LATE,
-            'notes' => 'Retardo de 5 minutos.',
+            'notes' => 'Registro del día.',
         ], $overrides);
+    }
+
+    /**
+     * Attach the Matutino schedule (08:00 – 16:00) to the employee.
+     */
+    protected function giveEmployeeTheMorningSchedule(): void
+    {
+        $this->seed(ScheduleSeeder::class);
+
+        $schedule = Schedule::where('name', 'Matutino')->firstOrFail();
+
+        $this->employee->update(['schedule_id' => $schedule->id]);
     }
 
     /**
@@ -211,10 +221,10 @@ class IncidentManagementTest extends TestCase
         $this->assertTrue(collect($props['attendance'])->contains(fn (array $row) => $row['check_in'] === '09:05'));
         $this->assertTrue(collect($props['incidents'])->contains(fn (array $row) => $row['user_name'] === 'Brenda Salas'));
         $this->assertSame(1, $props['summary']['attendance_count']);
-        $this->assertSame(1, $props['summary']['retardos_count']);
-        $this->assertNotEmpty($props['incidentTypes']);
-        $this->assertNotEmpty($props['incidentStatuses']);
-        $this->assertNotEmpty($props['attendanceStatuses']);
+        $this->assertSame(1, $props['summary']['incidents_count']);
+        $this->assertSame(0, $props['summary']['retardos_count']);
+        $this->assertContains(Incident::TYPE_FALTA, array_column($props['incidentTypes'], 'value'));
+        $this->assertNotContains(Incident::TYPE_RETARDO, array_column($props['incidentTypes'], 'value'));
         $this->assertSame(route('incidents.store'), $props['urls']['incidentStore']);
         $this->assertSame(route('incidents.attendance.store'), $props['urls']['attendanceStore']);
         $this->assertSame(
@@ -225,6 +235,42 @@ class IncidentManagementTest extends TestCase
             route('incidents.period.prenomina', ['start' => '2026-11-30', 'end' => '2026-12-06']),
             $props['urls']['prenomina'],
         );
+    }
+
+    public function test_the_period_grid_links_the_previous_and_next_period(): void
+    {
+        $props = $this->periodProps();
+
+        $previous = $props['navigation']['previous'];
+        $next = $props['navigation']['next'];
+
+        $this->assertSame('2026-11-23', $previous['start_date']);
+        $this->assertSame('2026-11-29', $previous['end_date']);
+        $this->assertSame(
+            route('incidents.period', ['start' => '2026-11-23', 'end' => '2026-11-29']),
+            $previous['url'],
+        );
+        $this->assertNotEmpty($previous['label']);
+
+        $this->assertSame('2026-12-07', $next['start_date']);
+        $this->assertSame('2026-12-13', $next['end_date']);
+        $this->assertSame(
+            route('incidents.period', ['start' => '2026-12-07', 'end' => '2026-12-13']),
+            $next['url'],
+        );
+        $this->assertTrue($next['is_upcoming']);
+    }
+
+    public function test_semimonthly_navigation_crosses_the_month_boundary(): void
+    {
+        PayrollSetting::current()->update(['frequency' => PayrollSetting::FREQUENCY_SEMIMONTHLY]);
+
+        $props = $this->periodProps('2026-12-01', '2026-12-15');
+
+        $this->assertSame('2026-11-16', $props['navigation']['previous']['start_date']);
+        $this->assertSame('2026-11-30', $props['navigation']['previous']['end_date']);
+        $this->assertSame('2026-12-16', $props['navigation']['next']['start_date']);
+        $this->assertSame('2026-12-31', $props['navigation']['next']['end_date']);
     }
 
     public function test_the_prenomina_sheet_groups_the_period_by_employee(): void
@@ -402,93 +448,106 @@ class IncidentManagementTest extends TestCase
 
     public function test_retardos_beyond_the_tolerance_are_counted_in_the_summary(): void
     {
-        Incident::create([
-            ...$this->incidentPayload(['minutes' => 25]),
-            'created_by' => $this->admin->id,
-        ]);
-        Incident::create([
-            ...$this->incidentPayload(['occurred_on' => '2026-12-04', 'minutes' => 5]),
-            'created_by' => $this->admin->id,
-        ]);
+        $this->giveEmployeeTheMorningSchedule();
+
+        AttendanceRecord::create($this->attendancePayload([
+            'date' => '2026-12-03',
+            'check_in' => '08:30',
+            'check_out' => '16:00',
+            'meal_out' => null,
+            'meal_in' => null,
+        ]));
+
+        AttendanceRecord::create($this->attendancePayload([
+            'date' => '2026-12-04',
+            'check_in' => '08:05',
+            'check_out' => '16:00',
+            'meal_out' => null,
+            'meal_in' => null,
+        ]));
 
         $props = $this->periodProps();
 
-        $this->assertSame(2, $props['summary']['retardos_count']);
-        $this->assertSame(1, $props['summary']['retardos_over_tolerance']);
+        // Solo el registro que rebasa la tolerancia de 10 min cuenta como retardo.
+        $this->assertSame(1, $props['summary']['retardos_count']);
+        $this->assertSame(30, $props['summary']['late_minutes']);
+        $this->assertSame('30 min', $props['summary']['late_label']);
 
         $this->putJson('/incidencias/configuracion', [
             'frequency' => PayrollSetting::FREQUENCY_WEEKLY,
-            'tolerance_minutes' => 30,
+            'tolerance_minutes' => 40,
         ])->assertOk();
 
-        $this->assertSame(0, $this->periodProps()['summary']['retardos_over_tolerance']);
+        $this->assertSame(0, $this->periodProps()['summary']['retardos_count']);
     }
 
     public function test_the_prenomina_flags_retardos_outside_the_tolerance(): void
     {
-        Incident::create([
-            ...$this->incidentPayload(['minutes' => 25]),
-            'created_by' => $this->admin->id,
-        ]);
+        $this->giveEmployeeTheMorningSchedule();
+
+        AttendanceRecord::create($this->attendancePayload([
+            'date' => '2026-12-03',
+            'check_in' => '08:30',
+            'check_out' => '16:00',
+            'meal_out' => null,
+            'meal_in' => null,
+        ]));
 
         $this->get(route('incidents.period.prenomina', [
             'start' => '2026-11-30',
             'end' => '2026-12-06',
-        ]))->assertOk()->assertSee('fuera de tolerancia');
+        ]))->assertOk()->assertSee('Entrada 08:30')->assertSee('+30 min');
 
         $this->putJson('/incidencias/configuracion', [
             'frequency' => PayrollSetting::FREQUENCY_WEEKLY,
-            'tolerance_minutes' => 30,
+            'tolerance_minutes' => 40,
         ])->assertOk();
 
         $this->get(route('incidents.period.prenomina', [
             'start' => '2026-11-30',
             'end' => '2026-12-06',
-        ]))->assertOk()->assertDontSee('fuera de tolerancia');
+        ]))->assertOk()->assertDontSee('Entrada 08:30');
     }
 
     public function test_an_incident_can_be_registered(): void
     {
-        $response = $this->postJson('/incidencias', $this->incidentPayload());
+        $response = $this->postJson('/incidencias', $this->incidentPayload([
+            'type' => Incident::TYPE_VACACIONES,
+        ]));
 
         $response->assertCreated()
             ->assertJsonPath('incident.user_name', 'Brenda Salas')
-            ->assertJsonPath('incident.type_label', 'Retardo')
-            ->assertJsonPath('incident.minutes_label', '25 min');
+            ->assertJsonPath('incident.type_label', 'Vacaciones');
 
         $this->assertDatabaseHas('incidents', [
             'user_id' => $this->employee->id,
-            'type' => Incident::TYPE_RETARDO,
-            'minutes' => 25,
+            'type' => Incident::TYPE_VACACIONES,
             'created_by' => $this->admin->id,
         ]);
     }
 
-    public function test_a_retardo_requires_minutes(): void
+    public function test_an_incident_without_a_status_defaults_to_pending(): void
     {
-        $this->postJson('/incidencias', $this->incidentPayload(['minutes' => null]))
+        $payload = $this->incidentPayload(['status' => null]);
+
+        unset($payload['status']);
+
+        $this->postJson('/incidencias', $payload)
+            ->assertCreated()
+            ->assertJsonPath('incident.status', Incident::STATUS_PENDING)
+            ->assertJsonPath('incident.status_label', 'Pendiente');
+    }
+
+    public function test_a_retardo_is_no_longer_an_incident_type(): void
+    {
+        $this->postJson('/incidencias', $this->incidentPayload(['type' => Incident::TYPE_RETARDO]))
             ->assertUnprocessable()
-            ->assertJsonValidationErrors('minutes');
-    }
+            ->assertJsonValidationErrors('type');
 
-    public function test_minutes_are_cleared_when_the_type_is_not_a_retardo(): void
-    {
-        $incident = Incident::create([
-            ...$this->incidentPayload(),
-            'created_by' => $this->admin->id,
-        ]);
-
-        $this->putJson("/incidencias/{$incident->id}", $this->incidentPayload([
-            'type' => Incident::TYPE_FALTA,
-            'minutes' => 30,
-        ]))->assertOk()->assertJsonPath('incident.type_label', 'Falta')
-            ->assertJsonPath('incident.minutes', null);
-
-        $this->assertDatabaseHas('incidents', [
-            'id' => $incident->id,
-            'type' => Incident::TYPE_FALTA,
-            'minutes' => null,
-        ]);
+        $this->assertSame([], array_filter(
+            array_keys(Incident::selectableTypes()),
+            fn (string $type): bool => $type === Incident::TYPE_RETARDO,
+        ));
     }
 
     public function test_the_follow_up_status_can_be_changed(): void
@@ -560,21 +619,28 @@ class IncidentManagementTest extends TestCase
 
     public function test_attendance_records_can_be_created_updated_and_deleted(): void
     {
+        $this->giveEmployeeTheMorningSchedule();
+
         $created = $this->postJson('/incidencias/asistencia', $this->attendancePayload());
 
         $created->assertCreated()
             ->assertJsonPath('record.user_name', 'Brenda Salas')
             ->assertJsonPath('record.check_in', '09:05')
-            ->assertJsonPath('record.status_label', 'Retardo');
+            ->assertJsonPath('record.status', AttendanceRecord::STATUS_LATE)
+            ->assertJsonPath('record.status_label', 'Retardo')
+            ->assertJsonPath('record.late_minutes', 65)
+            ->assertJsonPath('record.late_exceeds', true)
+            ->assertJsonPath('record.scheduled_start_label', '08:00');
 
         $record = AttendanceRecord::firstOrFail();
 
         $this->putJson("/incidencias/asistencia/{$record->id}", $this->attendancePayload([
-            'check_in' => '08:58',
-            'status' => AttendanceRecord::STATUS_PRESENT,
+            'check_in' => '08:05',
         ]))->assertOk()
-            ->assertJsonPath('record.check_in', '08:58')
-            ->assertJsonPath('record.status_label', 'Presente');
+            ->assertJsonPath('record.check_in', '08:05')
+            ->assertJsonPath('record.status_label', 'Presente')
+            ->assertJsonPath('record.late_minutes', 5)
+            ->assertJsonPath('record.late_exceeds', false);
 
         $this->deleteJson("/incidencias/asistencia/{$record->id}")
             ->assertOk()
@@ -702,17 +768,6 @@ class IncidentManagementTest extends TestCase
         $this->assertSame(['Permiso con goce'], $response->json('removed_incidents'));
         $this->assertStringContainsString('Permiso con goce', $response->json('message'));
         $this->assertDatabaseCount('incidents', 0);
-    }
-
-    public function test_a_retardo_keeps_the_attendance_record_of_that_day(): void
-    {
-        AttendanceRecord::create($this->attendancePayload());
-
-        $this->postJson('/incidencias', $this->incidentPayload())
-            ->assertCreated()
-            ->assertJsonPath('removed_attendance', false);
-
-        $this->assertDatabaseCount('attendance_records', 1);
     }
 
     public function test_the_absence_incident_types_are_the_new_ones(): void

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { WarningFilled } from '@element-plus/icons-vue';
+import { CircleCheck, Clock, Loading, WarningFilled } from '@element-plus/icons-vue';
 
 import { errorMessage, fieldErrors, sendJson } from './api';
 
@@ -15,10 +15,6 @@ const props = defineProps({
         default: null,
     },
     users: {
-        type: Array,
-        default: () => [],
-    },
-    statuses: {
         type: Array,
         default: () => [],
     },
@@ -53,7 +49,6 @@ const form = reactive({
     meal_out: null,
     meal_in: null,
     check_out: null,
-    status: 'present',
     notes: '',
 });
 
@@ -89,7 +84,6 @@ const rules = computed(() => ({
             trigger: 'change',
         },
     ],
-    status: [{ required: true, message: 'Selecciona el estado', trigger: 'change' }],
     meal_in: [
         {
             validator: (rule, value, callback) => {
@@ -131,7 +125,6 @@ function hydrate() {
         meal_out: source?.meal_out ?? null,
         meal_in: source?.meal_in ?? null,
         check_out: source?.check_out ?? null,
-        status: source?.status ?? 'present',
         notes: source?.notes ?? '',
     });
 
@@ -181,7 +174,6 @@ async function submit() {
         meal_out: form.meal_out || null,
         meal_in: form.meal_in || null,
         check_out: form.check_out || null,
-        status: form.status,
         notes: form.notes?.trim() || null,
     };
 
@@ -215,11 +207,30 @@ async function submit() {
 <template>
     <el-dialog
         v-model="visible"
-        :title="dialogTitle"
+        class="ios-dialog"
         width="min(620px, 94vw)"
         top="6vh"
         :close-on-click-modal="false"
     >
+        <template #header>
+            <div class="ios-dialog-head">
+                <span class="ios-dialog-head__icon">
+                    <el-icon :size="17"><Clock /></el-icon>
+                </span>
+                <div class="ios-dialog-head__text">
+                    <p class="ios-dialog-head__eyebrow">Asistencia</p>
+                    <h2 class="ios-dialog-head__title">{{ dialogTitle }}</h2>
+                    <p class="ios-dialog-head__hint">
+                        {{
+                            isEditing
+                                ? 'Ajusta las horas del día; el retardo se recalcula con la tolerancia configurada.'
+                                : 'Captura la entrada, la comida y la salida; el retardo se marca solo si rebasa la tolerancia.'
+                        }}
+                    </p>
+                </div>
+            </div>
+        </template>
+
         <el-form
             ref="formRef"
             :model="form"
@@ -228,7 +239,7 @@ async function submit() {
             class="attendance-form"
             @submit.prevent="submit"
         >
-            <p v-if="conflictLabel" class="conflict">
+            <p v-if="conflictLabel" class="ios-note ios-note--warning">
                 <el-icon :size="14"><WarningFilled /></el-icon>
                 <span>
                     Ese día tiene «{{ conflictLabel }}» registrada. Al guardar la asistencia se quitará la
@@ -272,7 +283,7 @@ async function submit() {
                 </el-form-item>
             </div>
 
-            <div class="form-grid form-grid--three">
+            <div class="form-grid">
                 <el-form-item label="Entrada" prop="check_in" :error="serverErrors.check_in">
                     <el-time-picker
                         v-model="form.check_in"
@@ -291,17 +302,6 @@ async function submit() {
                         placeholder="Salida"
                         class="field-full"
                     />
-                </el-form-item>
-
-                <el-form-item label="Estado" prop="status" :error="serverErrors.status">
-                    <el-select v-model="form.status" class="field-full">
-                        <el-option
-                            v-for="status in statuses"
-                            :key="status.value"
-                            :label="status.label"
-                            :value="status.value"
-                        />
-                    </el-select>
                 </el-form-item>
             </div>
 
@@ -340,42 +340,33 @@ async function submit() {
         </el-form>
 
         <template #footer>
-            <el-button @click="visible = false">Cancelar</el-button>
-            <el-button type="primary" :loading="submitting" @click="submit">
-                {{ isEditing ? 'Guardar cambios' : 'Guardar registro' }}
-            </el-button>
+            <div class="ios-dialog__actions">
+                <button type="button" class="ios-button ios-button--secondary" @click="visible = false">
+                    Cancelar
+                </button>
+
+                <button
+                    type="button"
+                    class="ios-button ios-button--primary"
+                    :disabled="submitting"
+                    @click="submit"
+                >
+                    <el-icon v-if="submitting" :size="15" class="is-spinning"><Loading /></el-icon>
+                    <el-icon v-else :size="15"><CircleCheck /></el-icon>
+                    <span>
+                        {{ submitting ? 'Guardando…' : isEditing ? 'Guardar cambios' : 'Guardar registro' }}
+                    </span>
+                </button>
+            </div>
         </template>
     </el-dialog>
 </template>
 
 <style scoped>
-.conflict {
-    display: flex;
-    align-items: flex-start;
-    gap: 7px;
-    margin: 0 0 14px;
-    padding: 9px 12px;
-    border-radius: 12px;
-    background: #fff7ed;
-    font-size: 0.76rem;
-    line-height: 1.35;
-    color: #9a3412;
-    box-shadow: inset 0 0 0 1px #fed7aa;
-}
-
-.conflict :deep(.el-icon) {
-    margin-top: 2px;
-    flex-shrink: 0;
-}
-
 .form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 18px;
-}
-
-.form-grid--three {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .field-full {
@@ -390,28 +381,27 @@ async function submit() {
 
 .user-option__name {
     font-weight: 500;
-    color: #1e293b;
+    color: var(--ios-text-deep);
 }
 
 .user-option__meta {
     margin-left: auto;
     font-size: 0.72rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
-.attendance-form :deep(.el-form-item__label) {
-    font-size: 0.82rem;
-    font-weight: 500;
-    color: #475569;
+.is-spinning {
+    animation: dialog-spin 0.9s linear infinite;
 }
 
-.attendance-form :deep(.el-date-editor) {
-    width: 100%;
+@keyframes dialog-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 @media (max-width: 640px) {
-    .form-grid,
-    .form-grid--three {
+    .form-grid {
         grid-template-columns: minmax(0, 1fr);
     }
 }

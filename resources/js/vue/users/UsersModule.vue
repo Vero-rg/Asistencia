@@ -606,9 +606,9 @@ async function confirmDelete(user) {
     gap: 10px;
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--ios-line);
     border-radius: 14px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
     cursor: pointer;
     text-align: left;
@@ -628,16 +628,16 @@ async function confirmDelete(user) {
     gap: 4px;
     padding: 3px 8px;
     border-radius: 999px;
-    background: #f1f5f9;
+    background: var(--ios-srf-soft);
     font-size: 0.68rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--ios-text-3);
     white-space: nowrap;
 }
 
 .stats-summary__chip strong {
     font-size: 0.82rem;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .stats-summary__toggle {
@@ -649,7 +649,7 @@ async function confirmDelete(user) {
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: #6366f1;
+    color: var(--ios-tint-fg);
     white-space: nowrap;
 }
 
@@ -664,9 +664,9 @@ async function confirmDelete(user) {
     align-items: center;
     gap: 14px;
     padding: 16px 18px;
-    border: 1px solid rgba(255, 255, 255, 0.9);
+    border: 1px solid var(--ios-card-line);
     border-radius: 1.25rem;
-    background: rgba(255, 255, 255, 0.94);
+    background: var(--ios-glass);
     box-shadow: 0 24px 46px -38px rgba(15, 23, 42, 0.5);
     backdrop-filter: blur(16px);
 }
@@ -682,23 +682,23 @@ async function confirmDelete(user) {
 }
 
 .stat-card--indigo .stat-card__icon {
-    background: #eef2ff;
-    color: #4f46e5;
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-fg);
 }
 
 .stat-card--emerald .stat-card__icon {
-    background: #ecfdf5;
-    color: #059669;
+    background: var(--ios-success-soft);
+    color: var(--ios-success-text-2);
 }
 
 .stat-card--amber .stat-card__icon {
-    background: #fffbeb;
-    color: #d97706;
+    background: var(--ios-warning-soft);
+    color: var(--ios-warning-text-3);
 }
 
 .stat-card--violet .stat-card__icon {
-    background: #f5f3ff;
-    color: #7c3aed;
+    background: var(--ios-violet-soft);
+    color: var(--ios-violet);
 }
 
 .stat-card__value {
@@ -706,13 +706,13 @@ async function confirmDelete(user) {
     font-size: 1.45rem;
     font-weight: 650;
     line-height: 1.2;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .stat-card__label {
     margin: 0;
     font-size: 0.76rem;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 /* Panel y filtros */
@@ -721,9 +721,9 @@ async function confirmDelete(user) {
     flex-direction: column;
     gap: 16px;
     padding: 18px;
-    border: 1px solid rgba(255, 255, 255, 0.9);
+    border: 1px solid var(--ios-card-line);
     border-radius: 1.5rem;
-    background: rgba(255, 255, 255, 0.94);
+    background: var(--ios-glass);
     box-shadow: 0 26px 54px -40px rgba(15, 23, 42, 0.5);
     backdrop-filter: blur(16px);
 }
@@ -740,26 +740,26 @@ async function confirmDelete(user) {
 .toolbar :deep(.el-select__wrapper) {
     min-height: 2.6rem;
     border-radius: 0.9rem;
-    background-color: #f8fafc;
-    box-shadow: 0 0 0 1px #e2e8f0 inset;
+    background-color: var(--ios-srf-muted);
+    box-shadow: 0 0 0 1px var(--ios-line) inset;
     transition: background-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .toolbar :deep(.el-input__wrapper:hover),
 .toolbar :deep(.el-select__wrapper:hover) {
-    background-color: #f1f5f9;
+    background-color: var(--ios-srf-soft);
 }
 
 .toolbar :deep(.el-input__wrapper.is-focus),
 .toolbar :deep(.el-select__wrapper.is-focused) {
-    background-color: #ffffff;
-    box-shadow: 0 0 0 1px #818cf8 inset, 0 0 0 4px rgba(99, 102, 241, 0.14);
+    background-color: var(--ios-srf-solid);
+    box-shadow: 0 0 0 1px var(--ios-tint-bright) inset, 0 0 0 4px rgba(99, 102, 241, 0.14);
 }
 
 .toolbar :deep(.el-input__inner),
 .toolbar :deep(.el-select__selected-item) {
     font-size: 0.86rem;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .toolbar__search {
@@ -777,26 +777,26 @@ async function confirmDelete(user) {
     align-items: center;
     gap: 5px;
     padding: 6px 11px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--ios-line);
     border-radius: 0.8rem;
-    background: #f8fafc;
+    background: var(--ios-srf-muted);
     font: inherit;
     font-size: 0.74rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--ios-text-3);
     cursor: pointer;
     transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .filters-toggle:hover {
-    background: #f1f5f9;
-    color: #334155;
+    background: var(--ios-srf-soft);
+    color: var(--ios-text-2);
 }
 
 .filters-toggle.is-active {
-    border-color: #c7d2fe;
-    background: #eef2ff;
-    color: #4338ca;
+    border-color: var(--ios-tint-line);
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
 }
 
 .filters-toggle__count {
@@ -807,7 +807,7 @@ async function confirmDelete(user) {
     height: 16px;
     padding: 0 4px;
     border-radius: 999px;
-    background: #6366f1;
+    background: var(--ios-accent-from);
     font-size: 0.62rem;
     font-weight: 700;
     color: #fff;
@@ -829,7 +829,7 @@ async function confirmDelete(user) {
     padding: 0 1.15rem;
     border: 0;
     border-radius: 0.9rem;
-    background-image: linear-gradient(180deg, #6366f1, #4f46e5);
+    background-image: linear-gradient(180deg, var(--ios-accent-from), var(--ios-accent-to));
     box-shadow: 0 16px 28px -18px rgba(79, 70, 229, 0.75);
     font-weight: 600;
     letter-spacing: 0.01em;
@@ -837,7 +837,7 @@ async function confirmDelete(user) {
 }
 
 .toolbar__actions :deep(.el-button--primary:hover) {
-    background-image: linear-gradient(180deg, #4f46e5, #4338ca);
+    background-image: linear-gradient(180deg, var(--ios-accent-to), var(--ios-accent-deep));
     box-shadow: 0 18px 30px -18px rgba(67, 56, 202, 0.8);
 }
 
@@ -858,17 +858,17 @@ async function confirmDelete(user) {
 .sort-bar :deep(.el-select__wrapper) {
     min-height: 2.2rem;
     border-radius: 0.8rem;
-    background-color: #f8fafc;
-    box-shadow: 0 0 0 1px #e2e8f0 inset;
+    background-color: var(--ios-srf-muted);
+    box-shadow: 0 0 0 1px var(--ios-line) inset;
 }
 
 .sort-bar :deep(.el-button) {
     min-height: 2.2rem;
-    border-color: #e2e8f0;
+    border-color: var(--ios-line);
     border-radius: 0.8rem;
-    background-color: #f8fafc;
+    background-color: var(--ios-srf-muted);
     font-weight: 600;
-    color: #475569;
+    color: var(--ios-text-3);
 }
 
 .sort-bar__select {
@@ -899,13 +899,13 @@ async function confirmDelete(user) {
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
     cursor: pointer;
     transition: color 0.15s ease;
 }
 
 .sort-button:hover {
-    color: #4338ca;
+    color: var(--ios-tint-strong);
 }
 
 .sort-button:focus-visible {
@@ -915,15 +915,15 @@ async function confirmDelete(user) {
 }
 
 .sort-button.is-sorted {
-    color: #4338ca;
+    color: var(--ios-tint-strong);
 }
 
 .sort-button__icon {
-    color: #cbd5e1;
+    color: var(--ios-text-ghost);
 }
 
 .sort-button.is-sorted .sort-button__icon {
-    color: #6366f1;
+    color: var(--ios-tint-fg);
 }
 
 /* Lista de empleados */
@@ -939,22 +939,22 @@ async function confirmDelete(user) {
     align-items: center;
     gap: 16px;
     padding: 14px 16px;
-    border: 1px solid #eef2f7;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 1.15rem;
-    background: #ffffff;
+    background: var(--ios-srf-solid);
     cursor: pointer;
     transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
 
 .employee-row:focus-visible {
     outline: none;
-    border-color: #a5b4fc;
+    border-color: var(--ios-tint-light);
     box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.14);
 }
 
 .employee-row:hover {
     transform: translateY(-1px);
-    border-color: #dfe5ef;
+    border-color: var(--ios-line-soft);
     box-shadow: 0 20px 36px -32px rgba(15, 23, 42, 0.6);
 }
 
@@ -963,7 +963,7 @@ async function confirmDelete(user) {
 }
 
 .employee-row--inactive {
-    background: #fbfcfe;
+    background: var(--ios-srf-tint);
 }
 
 .employee-row__identity {
@@ -975,10 +975,10 @@ async function confirmDelete(user) {
 
 .employee-avatar {
     flex-shrink: 0;
-    background: #e0e7ff;
+    background: var(--ios-tint-soft-2);
     font-weight: 600;
-    color: #4338ca;
-    box-shadow: 0 0 0 3px #fff, 0 0 0 4px #eef2f7;
+    color: var(--ios-tint-strong);
+    box-shadow: 0 0 0 3px var(--ios-srf-solid), 0 0 0 4px var(--ios-line-soft);
 }
 
 .employee-row__info {
@@ -993,7 +993,7 @@ async function confirmDelete(user) {
     margin: 0;
     font-size: 0.9rem;
     font-weight: 650;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .employee-row__meta {
@@ -1003,26 +1003,26 @@ async function confirmDelete(user) {
     gap: 5px;
     margin: 3px 0 0;
     font-size: 0.74rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .employee-row__dot {
-    color: #cbd5e1;
+    color: var(--ios-text-ghost);
 }
 
 .mini-badge {
     padding: 1px 7px;
     border-radius: 999px;
-    background: #f1f5f9;
+    background: var(--ios-srf-soft);
     font-size: 0.64rem;
     font-weight: 700;
     letter-spacing: 0.03em;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 .mini-badge--self {
-    background: #eef2ff;
-    color: #4338ca;
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
 }
 
 .employee-row__block {
@@ -1037,13 +1037,13 @@ async function confirmDelete(user) {
     margin: 0;
     font-size: 0.82rem;
     font-weight: 500;
-    color: #1e293b;
+    color: var(--ios-text-deep);
 }
 
 .cell-muted {
     margin: 2px 0 0;
     font-size: 0.73rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
     overflow: hidden;
     text-overflow: ellipsis;
 }
@@ -1079,20 +1079,20 @@ async function confirmDelete(user) {
     border: 1px solid transparent;
     border-radius: 10px;
     background: transparent;
-    color: #64748b;
+    color: var(--ios-text-muted);
     cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .row-menu-trigger:hover {
-    border-color: #e2e8f0;
-    background: #fff;
-    color: #4338ca;
+    border-color: var(--ios-line);
+    background: var(--ios-srf-solid);
+    color: var(--ios-tint-strong);
 }
 
 .row-menu-trigger:focus-visible {
     outline: none;
-    border-color: #a5b4fc;
+    border-color: var(--ios-tint-light);
     box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
 }
 
@@ -1116,33 +1116,33 @@ async function confirmDelete(user) {
 .table-footer__count {
     margin: 0;
     font-size: 0.76rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 /* Paginación estilo iOS */
 .table-footer :deep(.el-pagination.is-background .el-pager li) {
     border-radius: 0.7rem;
-    background-color: #f1f5f9;
-    color: #475569;
+    background-color: var(--ios-srf-soft);
+    color: var(--ios-text-3);
     font-weight: 600;
 }
 
 .table-footer :deep(.el-pagination.is-background .el-pager li.is-active) {
-    background-color: #4f46e5;
+    background-color: var(--ios-accent-to);
     color: #ffffff;
 }
 
 .table-footer :deep(.el-pagination.is-background .btn-prev),
 .table-footer :deep(.el-pagination.is-background .btn-next) {
     border-radius: 0.7rem;
-    background-color: #f1f5f9;
+    background-color: var(--ios-srf-soft);
 }
 
 .table-footer :deep(.el-select__wrapper) {
     min-height: 2rem;
     border-radius: 0.7rem;
-    background-color: #f8fafc;
-    box-shadow: 0 0 0 1px #e2e8f0 inset;
+    background-color: var(--ios-srf-muted);
+    box-shadow: 0 0 0 1px var(--ios-line) inset;
 }
 
 @media (max-width: 1100px) {
@@ -1164,7 +1164,7 @@ async function confirmDelete(user) {
         align-items: center;
         gap: 10px;
         padding-top: 8px;
-        border-top: 1px dashed #eef2f7;
+        border-top: 1px dashed var(--ios-line-soft);
     }
 }
 
@@ -1235,7 +1235,7 @@ async function confirmDelete(user) {
         font-weight: 700;
         letter-spacing: 0.07em;
         text-transform: uppercase;
-        color: #a8b3c4;
+        color: var(--ios-text-faint);
     }
 
     .employee-row__status {

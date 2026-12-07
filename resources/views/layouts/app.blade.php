@@ -7,6 +7,8 @@
 
         <title>{{ config('app.name', 'Asistencia') }}</title>
 
+        <x-theme-script />
+
         @fonts
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -16,13 +18,15 @@
     <body class="font-sans antialiased">
         <x-banner />
 
-        <div class="min-h-screen bg-slate-100 dark:bg-gray-900">
+        <div class="min-h-screen bg-slate-100 dark:bg-transparent">
             @livewire('navigation-menu')
 
             @if (isset($header))
-                <header class="bg-white shadow dark:bg-gray-800">
-                    <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-                        {{ $header }}
+                <header class="bg-white shadow">
+                    <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-6 sm:px-6 lg:px-8">
+                        <div class="min-w-0">{{ $header }}</div>
+
+                        <x-theme-toggle compact />
                     </div>
                 </header>
             @endif

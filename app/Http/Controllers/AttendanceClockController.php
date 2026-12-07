@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Incidents\SyncIncidentDay;
 use App\Http\Requests\AttendanceClockRequest;
 use App\Models\AttendanceRecord;
+use App\Models\PayrollSetting;
 use App\Models\ScheduleDay;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -13,11 +14,6 @@ use Illuminate\Support\Carbon;
 
 class AttendanceClockController extends Controller
 {
-    /**
-     * Minutes of grace time before a check-in is flagged as late.
-     */
-    protected const LATE_TOLERANCE_MINUTES = 10;
-
     /**
      * Current attendance state of the authenticated user.
      */
@@ -137,7 +133,8 @@ class AttendanceClockController extends Controller
             return AttendanceRecord::STATUS_PRESENT;
         }
 
-        $limit = Carbon::parse($day->startLabel())->addMinutes(self::LATE_TOLERANCE_MINUTES);
+        $tolerance = PayrollSetting::current()->toleranceMinutes();
+        $limit = Carbon::parse($day->startLabel())->addMinutes($tolerance);
 
         return $now->format('H:i') > $limit->format('H:i')
             ? AttendanceRecord::STATUS_LATE
@@ -149,9 +146,7 @@ class AttendanceClockController extends Controller
      */
     protected function scheduleDay(User $user, Carbon $now): ?ScheduleDay
     {
-        $user->loadMissing('schedule.days');
-
-        return $user->schedule?->days->firstWhere('day_of_week', $now->isoWeekday());
+        return $user->scheduleDayFor($now);
     }
 
     /**

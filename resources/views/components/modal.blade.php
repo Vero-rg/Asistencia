@@ -27,7 +27,7 @@ $maxWidth = [
                     x-transition:leave="ease-in duration-200"
                     x-transition:leave-start="opacity-100"
                     x-transition:leave-end="opacity-0">
-        <div class="absolute inset-0 bg-slate-950/60 backdrop-blur-sm"></div>
+        <div class="absolute inset-0 bg-neutral-950/60 backdrop-blur-sm"></div>
     </div>
 
     <div x-show="show" class="mb-6 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5 transform transition-all sm:w-full {{ $maxWidth }} sm:mx-auto"

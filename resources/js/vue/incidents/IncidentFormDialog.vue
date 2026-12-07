@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
-import { WarningFilled } from '@element-plus/icons-vue';
+import { CircleCheck, Loading, WarningFilled } from '@element-plus/icons-vue';
 
 import { errorMessage, fieldErrors, sendJson } from './api';
 
@@ -22,17 +22,9 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
-    statuses: {
-        type: Array,
-        default: () => [],
-    },
     presetType: {
         type: String,
-        default: 'retardo',
-    },
-    presetStatus: {
-        type: String,
-        default: 'pending',
+        default: '',
     },
     defaultDate: {
         type: String,
@@ -60,11 +52,9 @@ const serverErrors = ref({});
 
 const form = reactive({
     user_id: null,
-    type: 'retardo',
+    type: '',
     occurred_on: '',
-    minutes: null,
     reason: '',
-    status: 'pending',
 });
 
 const visible = computed({
@@ -76,16 +66,10 @@ const isEditing = computed(() => Boolean(props.incident?.id));
 
 const dialogTitle = computed(() => (isEditing.value ? 'Editar incidencia' : 'Nueva incidencia'));
 
-const isRetardo = computed(() => form.type === 'retardo');
-
 const rules = computed(() => ({
     user_id: [{ required: true, message: 'Selecciona al empleado', trigger: 'change' }],
     type: [{ required: true, message: 'Selecciona el tipo', trigger: 'change' }],
     occurred_on: [{ required: true, message: 'Selecciona la fecha', trigger: 'change' }],
-    minutes: isRetardo.value
-        ? [{ required: true, message: 'Indica los minutos de retardo', trigger: 'change' }]
-        : [],
-    status: [{ required: true, message: 'Selecciona el estado', trigger: 'change' }],
 }));
 
 watch(
@@ -102,11 +86,9 @@ function hydrate() {
 
     Object.assign(form, {
         user_id: source?.user_id ?? props.defaultUserId ?? null,
-        type: source?.type ?? props.presetType,
+        type: source?.type ?? props.presetType ?? props.types[0]?.value ?? '',
         occurred_on: source?.occurred_on ?? props.defaultDate,
-        minutes: source?.minutes ?? null,
         reason: source?.reason ?? '',
-        status: source?.status ?? props.presetStatus,
     });
 
     serverErrors.value = {};
@@ -127,9 +109,7 @@ async function submit() {
         user_id: form.user_id,
         type: form.type,
         occurred_on: form.occurred_on,
-        minutes: isRetardo.value ? form.minutes : null,
         reason: form.reason?.trim() || null,
-        status: form.status,
     };
 
     try {
@@ -162,11 +142,26 @@ async function submit() {
 <template>
     <el-dialog
         v-model="visible"
-        :title="dialogTitle"
+        class="ios-dialog"
         width="min(620px, 94vw)"
         top="6vh"
         :close-on-click-modal="false"
     >
+        <template #header>
+            <div class="ios-dialog-head">
+                <span class="ios-dialog-head__icon">
+                    <el-icon :size="17"><WarningFilled /></el-icon>
+                </span>
+                <div class="ios-dialog-head__text">
+                    <p class="ios-dialog-head__eyebrow">Incidencia</p>
+                    <h2 class="ios-dialog-head__title">{{ dialogTitle }}</h2>
+                    <p class="ios-dialog-head__hint">
+                        Un día guarda asistencia o incidencia: al registrar una se quita la otra.
+                    </p>
+                </div>
+            </div>
+        </template>
+
         <el-form
             ref="formRef"
             :model="form"
@@ -175,7 +170,7 @@ async function submit() {
             class="incident-form"
             @submit.prevent="submit"
         >
-            <p v-if="conflictLabel && !isRetardo" class="conflict">
+            <p v-if="conflictLabel" class="ios-note ios-note--warning">
                 <el-icon :size="14"><WarningFilled /></el-icon>
                 <span>
                     Ese día tiene un registro de asistencia ({{ conflictLabel }}). Al guardar la incidencia se
@@ -230,23 +225,6 @@ async function submit() {
                 </el-form-item>
             </div>
 
-            <el-form-item
-                v-if="isRetardo"
-                label="Minutos de retardo"
-                prop="minutes"
-                :error="serverErrors.minutes"
-            >
-                <el-input-number
-                    v-model="form.minutes"
-                    :min="1"
-                    :max="1440"
-                    :step="5"
-                    controls-position="right"
-                    class="field-full"
-                />
-                <p class="field-hint">Se suman al total de retardos del periodo.</p>
-            </el-form-item>
-
             <el-form-item label="Detalle u observaciones" prop="reason" :error="serverErrors.reason">
                 <el-input
                     v-model="form.reason"
@@ -254,52 +232,35 @@ async function submit() {
                     :rows="3"
                     maxlength="1000"
                     show-word-limit
-                    placeholder="Ej. Llegó 20 minutos tarde por tráfico."
+                    placeholder="Ej. No se presentó por consulta médica."
                 />
-            </el-form-item>
-
-            <el-form-item label="Estado" prop="status" :error="serverErrors.status">
-                <el-radio-group v-model="form.status" class="status-group">
-                    <el-radio-button
-                        v-for="status in statuses"
-                        :key="status.value"
-                        :value="status.value"
-                    >
-                        {{ status.label }}
-                    </el-radio-button>
-                </el-radio-group>
             </el-form-item>
         </el-form>
 
         <template #footer>
-            <el-button @click="visible = false">Cancelar</el-button>
-            <el-button type="primary" :loading="submitting" @click="submit">
-                {{ isEditing ? 'Guardar cambios' : 'Registrar incidencia' }}
-            </el-button>
+            <div class="ios-dialog__actions">
+                <button type="button" class="ios-button ios-button--secondary" @click="visible = false">
+                    Cancelar
+                </button>
+
+                <button
+                    type="button"
+                    class="ios-button ios-button--primary"
+                    :disabled="submitting"
+                    @click="submit"
+                >
+                    <el-icon v-if="submitting" :size="15" class="is-spinning"><Loading /></el-icon>
+                    <el-icon v-else :size="15"><CircleCheck /></el-icon>
+                    <span>
+                        {{ submitting ? 'Guardando…' : isEditing ? 'Guardar cambios' : 'Registrar incidencia' }}
+                    </span>
+                </button>
+            </div>
         </template>
     </el-dialog>
 </template>
 
 <style scoped>
-.conflict {
-    display: flex;
-    align-items: flex-start;
-    gap: 7px;
-    margin: 0 0 14px;
-    padding: 9px 12px;
-    border-radius: 12px;
-    background: #fff7ed;
-    font-size: 0.76rem;
-    line-height: 1.35;
-    color: #9a3412;
-    box-shadow: inset 0 0 0 1px #fed7aa;
-}
-
-.conflict :deep(.el-icon) {
-    margin-top: 2px;
-    flex-shrink: 0;
-}
-
 .form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -307,25 +268,6 @@ async function submit() {
 }
 
 .field-full {
-    width: 100%;
-}
-
-.field-hint {
-    margin: 4px 0 0;
-    font-size: 0.72rem;
-    color: #94a3b8;
-}
-
-.status-group {
-    display: flex;
-    width: 100%;
-}
-
-.status-group :deep(.el-radio-button) {
-    flex: 1;
-}
-
-.status-group :deep(.el-radio-button__inner) {
     width: 100%;
 }
 
@@ -337,24 +279,23 @@ async function submit() {
 
 .user-option__name {
     font-weight: 500;
-    color: #1e293b;
+    color: var(--ios-text-deep);
 }
 
 .user-option__meta {
     margin-left: auto;
     font-size: 0.72rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
-.incident-form :deep(.el-form-item__label) {
-    font-size: 0.82rem;
-    font-weight: 500;
-    color: #475569;
+.is-spinning {
+    animation: dialog-spin 0.9s linear infinite;
 }
 
-.incident-form :deep(.el-date-editor.el-input),
-.incident-form :deep(.el-input-number) {
-    width: 100%;
+@keyframes dialog-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 @media (max-width: 640px) {

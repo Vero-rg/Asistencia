@@ -110,6 +110,19 @@ class Incident extends Model
     }
 
     /**
+     * Incident types that can be registered by hand.
+     *
+     * Lateness is derived from the attendance check-in and the configured tolerance,
+     * so it is no longer captured as an incident.
+     *
+     * @return array<string, string>
+     */
+    public static function selectableTypes(): array
+    {
+        return array_diff_key(self::types(), [self::TYPE_RETARDO => true]);
+    }
+
+    /**
      * Whether the incident means the employee did not work that day.
      */
     public function isAbsence(): bool

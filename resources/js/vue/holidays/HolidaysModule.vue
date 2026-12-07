@@ -5,18 +5,16 @@ import {
     ArrowDown,
     ArrowUp,
     Calendar,
-    Delete,
     Download,
-    EditPen,
     Filter,
     Flag,
     Plus,
-    Refresh,
     Search,
     Sunny,
     Timer,
 } from '@element-plus/icons-vue';
 
+import IconAction from '../components/IconAction.vue';
 import FederalImportDialog from './FederalImportDialog.vue';
 import HolidayFormDialog from './HolidayFormDialog.vue';
 import { errorMessage, sendDelete } from './api';
@@ -302,10 +300,6 @@ async function confirmDelete(holiday) {
                         :value="type.value"
                     />
                 </el-select>
-
-                <el-button class="holidays-clear" :icon="Refresh" @click="search = ''; typeFilter = ''">
-                    Limpiar
-                </el-button>
             </div>
 
             <div class="holidays-toolbar__actions">
@@ -404,18 +398,21 @@ async function confirmDelete(holiday) {
                             </span>
 
                             <div class="holiday-card__actions">
-                                <el-tooltip content="Editar" placement="top">
-                                    <el-button link type="primary" :icon="EditPen" @click="openEdit(holiday)" />
-                                </el-tooltip>
-                                <el-tooltip content="Eliminar" placement="top">
-                                    <el-button
-                                        link
-                                        type="danger"
-                                        :icon="Delete"
-                                        :loading="deletingId === holiday.id"
-                                        @click="confirmDelete(holiday)"
-                                    />
-                                </el-tooltip>
+                                <IconAction
+                                    icon="edit"
+                                    :label="`Editar ${holiday.name}`"
+                                    hint="Editar"
+                                    @click="openEdit(holiday)"
+                                />
+
+                                <IconAction
+                                    icon="trash"
+                                    tone="danger"
+                                    :label="`Eliminar ${holiday.name}`"
+                                    hint="Eliminar"
+                                    :loading="deletingId === holiday.id"
+                                    @click="confirmDelete(holiday)"
+                                />
                             </div>
                         </div>
                     </article>
@@ -475,9 +472,9 @@ async function confirmDelete(holiday) {
     align-items: center;
     gap: 10px;
     padding: 16px 18px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--ios-line);
     border-radius: 18px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     box-shadow: 0 20px 45px -40px rgba(15, 23, 42, 0.45);
 }
 
@@ -497,20 +494,20 @@ async function confirmDelete(holiday) {
     align-items: center;
     gap: 5px;
     padding: 6px 11px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--ios-line);
     border-radius: 10px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     font: inherit;
     font-size: 0.74rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--ios-text-3);
     cursor: pointer;
 }
 
 .filters-toggle.is-active {
-    border-color: #c7d2fe;
-    background: #eef2ff;
-    color: #4338ca;
+    border-color: var(--ios-tint-line);
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
 }
 
 .filters-toggle__count {
@@ -521,7 +518,7 @@ async function confirmDelete(holiday) {
     height: 16px;
     padding: 0 4px;
     border-radius: 999px;
-    background: #6366f1;
+    background: var(--ios-accent-from);
     font-size: 0.62rem;
     font-weight: 700;
     color: #fff;
@@ -551,9 +548,9 @@ async function confirmDelete(holiday) {
     gap: 10px;
     width: 100%;
     padding: 10px 12px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--ios-line);
     border-radius: 14px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
     cursor: pointer;
     text-align: left;
@@ -573,16 +570,16 @@ async function confirmDelete(holiday) {
     gap: 4px;
     padding: 3px 8px;
     border-radius: 999px;
-    background: #f1f5f9;
+    background: var(--ios-srf-soft);
     font-size: 0.68rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--ios-text-3);
     white-space: nowrap;
 }
 
 .stats-summary__chip strong {
     font-size: 0.82rem;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .stats-summary__toggle {
@@ -594,7 +591,7 @@ async function confirmDelete(holiday) {
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: #6366f1;
+    color: var(--ios-tint-fg);
     white-space: nowrap;
 }
 
@@ -609,9 +606,9 @@ async function confirmDelete(holiday) {
     align-items: center;
     gap: 14px;
     padding: 16px 18px;
-    border: 1px solid #e6eaf2;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 16px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
 }
 
@@ -626,23 +623,23 @@ async function confirmDelete(holiday) {
 }
 
 .stat-card--indigo .stat-card__icon {
-    background: #eef2ff;
-    color: #4f46e5;
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-fg);
 }
 
 .stat-card--violet .stat-card__icon {
-    background: #f5f3ff;
-    color: #7c3aed;
+    background: var(--ios-violet-soft);
+    color: var(--ios-violet);
 }
 
 .stat-card--amber .stat-card__icon {
-    background: #fffbeb;
-    color: #d97706;
+    background: var(--ios-warning-soft);
+    color: var(--ios-warning-text-3);
 }
 
 .stat-card--emerald .stat-card__icon {
-    background: #ecfdf5;
-    color: #059669;
+    background: var(--ios-success-soft);
+    color: var(--ios-success-text-2);
 }
 
 .stat-card__body {
@@ -656,13 +653,13 @@ async function confirmDelete(holiday) {
     margin: 0;
     font-size: 1.45rem;
     font-weight: 650;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .stat-card__label {
     margin: 0;
     font-size: 0.76rem;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 .stat-card__hint {
@@ -672,7 +669,7 @@ async function confirmDelete(holiday) {
     white-space: nowrap;
     font-size: 0.7rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--ios-text-3);
 }
 
 /* Años */
@@ -694,22 +691,22 @@ async function confirmDelete(holiday) {
     font-size: 1.05rem;
     font-weight: 700;
     letter-spacing: -0.01em;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .year-group__count {
     padding: 2px 9px;
     border-radius: 999px;
-    background: #eef2f7;
+    background: var(--ios-srf-alt);
     font-size: 0.7rem;
     font-weight: 700;
-    color: #475569;
+    color: var(--ios-text-3);
 }
 
 .year-group__line {
     flex: 1;
     height: 1px;
-    background: linear-gradient(to right, #e2e8f0, rgba(226, 232, 240, 0));
+    background: linear-gradient(to right, var(--ios-srf-strong), rgba(226, 232, 240, 0));
 }
 
 /* Tarjetas */
@@ -724,21 +721,21 @@ async function confirmDelete(holiday) {
     align-items: flex-start;
     gap: 14px;
     padding: 14px 16px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--ios-line);
     border-radius: 16px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     box-shadow: 0 20px 40px -40px rgba(15, 23, 42, 0.5);
     transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
 .holiday-card:hover {
     transform: translateY(-2px);
-    border-color: #dbe1ec;
+    border-color: var(--ios-line);
     box-shadow: 0 26px 48px -38px rgba(15, 23, 42, 0.55);
 }
 
 .holiday-card--past {
-    background: #fcfdff;
+    background: var(--ios-srf-tint);
 }
 
 .holiday-card__date {
@@ -750,25 +747,25 @@ async function confirmDelete(holiday) {
     height: 62px;
     flex-shrink: 0;
     border-radius: 14px;
-    background: linear-gradient(160deg, #eef2ff 0%, #e0e7ff 100%);
-    border: 1px solid #e0e7ff;
+    background: linear-gradient(160deg, var(--ios-tint-soft) 0%, var(--ios-tint-soft-2) 100%);
+    border: 1px solid var(--ios-tint-line);
 }
 
 .holiday-card--past .holiday-card__date {
-    background: #f1f5f9;
-    border-color: #e2e8f0;
+    background: var(--ios-srf-soft);
+    border-color: var(--ios-line);
 }
 
 .holiday-card__day {
     font-size: 1.35rem;
     font-weight: 700;
     line-height: 1;
-    color: #3730a3;
+    color: var(--ios-tint-deep);
     font-variant-numeric: tabular-nums;
 }
 
 .holiday-card--past .holiday-card__day {
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 .holiday-card__month {
@@ -777,11 +774,11 @@ async function confirmDelete(holiday) {
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #6366f1;
+    color: var(--ios-tint-fg);
 }
 
 .holiday-card--past .holiday-card__month {
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .holiday-card__body {
@@ -800,26 +797,26 @@ async function confirmDelete(holiday) {
     margin: 0;
     font-size: 0.92rem;
     font-weight: 650;
-    color: #0f172a;
+    color: var(--ios-text);
     overflow-wrap: anywhere;
 }
 
 .holiday-card__meta {
     margin: 3px 0 0;
     font-size: 0.73rem;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 .holiday-card__dot {
     margin: 0 3px;
-    color: #cbd5e1;
+    color: var(--ios-text-ghost);
 }
 
 .holiday-card__notes {
     margin: 6px 0 0;
     font-size: 0.74rem;
     line-height: 1.45;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
@@ -845,28 +842,29 @@ async function confirmDelete(holiday) {
 }
 
 .when-chip--today {
-    background: #ecfdf5;
-    color: #047857;
+    background: var(--ios-success-soft);
+    color: var(--ios-success-text);
 }
 
 .when-chip--soon {
-    background: #fffbeb;
-    color: #b45309;
+    background: var(--ios-warning-soft);
+    color: var(--ios-warning-text-2);
 }
 
 .when-chip--later {
-    background: #eef2ff;
-    color: #4338ca;
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
 }
 
 .when-chip--past {
-    background: #f1f5f9;
-    color: #94a3b8;
+    background: var(--ios-srf-soft);
+    color: var(--ios-text-faint);
 }
 
 .holiday-card__actions {
     display: flex;
-    gap: 2px;
+    align-items: center;
+    gap: 4px;
 }
 
 .holidays-empty {
@@ -875,9 +873,9 @@ async function confirmDelete(holiday) {
     align-items: center;
     gap: 8px;
     padding: 32px 20px 40px;
-    border: 1px dashed #dbe1ec;
+    border: 1px dashed var(--ios-line);
     border-radius: 20px;
-    background: #fff;
+    background: var(--ios-srf-solid);
 }
 
 .holidays-empty__actions {
@@ -1039,7 +1037,7 @@ async function confirmDelete(holiday) {
         width: 100%;
         gap: 6px;
         padding-top: 6px;
-        border-top: 1px dashed #eef2f7;
+        border-top: 1px dashed var(--ios-line-soft);
     }
 
     .when-chip {

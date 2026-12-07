@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -95,6 +96,16 @@ class User extends Authenticatable
     public function attendanceRecords(): HasMany
     {
         return $this->hasMany(AttendanceRecord::class);
+    }
+
+    /**
+     * Schedule day that applies to the given date.
+     */
+    public function scheduleDayFor(CarbonInterface $date): ?ScheduleDay
+    {
+        $this->loadMissing('schedule.days');
+
+        return $this->schedule?->days->firstWhere('day_of_week', $date->isoWeekday());
     }
 
     /**
