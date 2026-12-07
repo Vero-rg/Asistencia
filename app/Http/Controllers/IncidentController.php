@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Incidents\BuildPayrollSheet;
+use App\Actions\Incidents\SyncIncidentDay;
 use App\Http\Requests\AttendanceRecordRequest;
 use App\Http\Requests\IncidentRequest;
 use App\Http\Requests\PayrollSettingRequest;
@@ -58,6 +60,61 @@ class IncidentController extends Controller
         return response()->json(
             $this->periodData($settings, PayrollPeriod::fromDates($start, $end, $settings->frequency)),
         );
+    }
+
+    /**
+     * Printable prenomina of the period, by employee or by day.
+     */
+    public function payrollSheet(Request $request, string $start, string $end): View
+    {
+        $settings = PayrollSetting::current();
+        $period = PayrollPeriod::fromDates($start, $end, $settings->frequency);
+        $data = $this->periodData($settings, $period);
+
+        $validated = $request->validate([
+            'vista' => ['nullable', Rule::in(['empleado', 'dia'])],
+            'dias' => ['nullable', 'array', 'max:31'],
+            'dias.*' => ['date_format:Y-m-d'],
+        ]);
+
+        $view = $validated['vista'] ?? 'empleado';
+        $periodDays = collect($data['days'])->pluck('date');
+        $dates = collect($validated['dias'] ?? [])
+            ->filter(fn (string $date): bool => $periodDays->contains($date))
+            ->unique()
+            ->sort()
+            ->values();
+
+        $sheet = app(BuildPayrollSheet::class)->execute($data, $view, $dates->all());
+
+        return view('incidents.prenomina', [
+            'sheet' => $sheet,
+            'period' => $data['period'],
+            'settings' => $data['settings'],
+            'generatedAt' => CarbonImmutable::now()->format('d/m/Y H:i'),
+            'selectedDates' => $dates->values()->all(),
+            'urls' => [
+                'empleado' => $this->prenominaUrl($period, 'empleado', $dates->all(), $periodDays->count()),
+                'dia' => $this->prenominaUrl($period, 'dia', $dates->all(), $periodDays->count()),
+                'period' => route('incidents.period', ['start' => $start, 'end' => $end]),
+                'index' => route('incidents.index'),
+            ],
+        ]);
+    }
+
+    /**
+     * Prenomina URL keeping the current day selection.
+     *
+     * @param  array<int, string>  $dates
+     */
+    protected function prenominaUrl(PayrollPeriod $period, string $view, array $dates, int $periodDays): string
+    {
+        return route('incidents.period.prenomina', [
+            'start' => $period->start->toDateString(),
+            'end' => $period->end->toDateString(),
+            'vista' => $view,
+            'dias' => count($dates) === $periodDays ? null : $dates,
+        ]);
     }
 
     /**
@@ -211,10 +268,11 @@ class IncidentController extends Controller
             'incidentTypes' => $this->options(Incident::types()),
             'incidentStatuses' => $this->options(Incident::statuses()),
             'attendanceStatuses' => $this->options(AttendanceRecord::statuses()),
-            'summary' => $this->periodSummary($attendance, $incidents),
+            'summary' => $this->periodSummary($attendance, $incidents, $settings),
             'urls' => [
                 'index' => route('incidents.index'),
                 'refresh' => route('incidents.period.refresh', ['start' => $from, 'end' => $to]),
+                'prenomina' => route('incidents.period.prenomina', ['start' => $from, 'end' => $to]),
                 'incidentStore' => route('incidents.store'),
                 'attendanceStore' => route('incidents.attendance.store'),
             ],
@@ -228,11 +286,13 @@ class IncidentController extends Controller
      * @param  Collection<int, Incident>  $incidents
      * @return array<string, mixed>
      */
-    protected function periodSummary(array $attendance, Collection $incidents): array
+    protected function periodSummary(array $attendance, Collection $incidents, PayrollSetting $settings): array
     {
         $worked = array_sum(array_map(fn (array $row) => (int) ($row['worked_minutes'] ?? 0), $attendance));
         $overtime = array_sum(array_map(fn (array $row) => (int) ($row['overtime_minutes'] ?? 0), $attendance));
-        $lateMinutes = $incidents->where('type', Incident::TYPE_RETARDO)->sum(fn (Incident $incident) => (int) $incident->minutes);
+        $retardos = $incidents->where('type', Incident::TYPE_RETARDO);
+        $lateMinutes = $retardos->sum(fn (Incident $incident) => (int) $incident->minutes);
+        $overTolerance = $retardos->filter(fn (Incident $incident) => (int) $incident->minutes > $settings->toleranceMinutes());
 
         $employees = collect($attendance)->pluck('user_id')
             ->merge($incidents->pluck('user_id'))
@@ -244,7 +304,8 @@ class IncidentController extends Controller
             'attendance_count' => count($attendance),
             'incidents_count' => $incidents->count(),
             'pending_count' => $incidents->where('status', Incident::STATUS_PENDING)->count(),
-            'retardos_count' => $incidents->where('type', Incident::TYPE_RETARDO)->count(),
+            'retardos_count' => $retardos->count(),
+            'retardos_over_tolerance' => $overTolerance->count(),
             'late_minutes' => $lateMinutes,
             'late_label' => Schedule::formatMinutes($lateMinutes),
             'worked_minutes' => $worked,
@@ -257,15 +318,19 @@ class IncidentController extends Controller
     /**
      * Register a new incident.
      */
-    public function store(IncidentRequest $request): JsonResponse
+    public function store(IncidentRequest $request, SyncIncidentDay $syncDay): JsonResponse
     {
         $incident = Incident::create([
             ...$this->incidentData($request),
             'created_by' => $request->user()?->id,
         ]);
 
+        $removed = $this->syncAbsence($incident, $syncDay);
+
         return response()->json([
-            'message' => 'Incidencia registrada correctamente.',
+            'message' => 'Incidencia registrada correctamente.'.$this->removedDayRecordsMessage($removed),
+            'removed_attendance' => $removed['attendance'],
+            'removed_retardo' => $removed['retardo'],
             'incident' => $this->presentIncident($this->loadIncident($incident)),
         ], 201);
     }
@@ -273,14 +338,60 @@ class IncidentController extends Controller
     /**
      * Update the given incident.
      */
-    public function update(IncidentRequest $request, Incident $incident): JsonResponse
+    public function update(IncidentRequest $request, Incident $incident, SyncIncidentDay $syncDay): JsonResponse
     {
         $incident->update($this->incidentData($request));
 
+        $removed = $this->syncAbsence($incident, $syncDay);
+
         return response()->json([
-            'message' => 'Incidencia actualizada correctamente.',
+            'message' => 'Incidencia actualizada correctamente.'.$this->removedDayRecordsMessage($removed),
+            'removed_attendance' => $removed['attendance'],
+            'removed_retardo' => $removed['retardo'],
             'incident' => $this->presentIncident($this->loadIncident($incident)),
         ]);
+    }
+
+    /**
+     * An absence replaces the attendance and any other incident of that day.
+     *
+     * @return array{attendance: bool, retardo: bool}
+     */
+    protected function syncAbsence(Incident $incident, SyncIncidentDay $syncDay): array
+    {
+        if (! $incident->isAbsence()) {
+            return ['attendance' => false, 'retardo' => false];
+        }
+
+        return $syncDay->forAbsence(
+            (int) $incident->user_id,
+            $incident->occurred_on->toDateString(),
+            $incident->getKey(),
+        );
+    }
+
+    /**
+     * Message fragment for the attendance record and retardo removed by the absence.
+     *
+     * @param  array{attendance: bool, retardo: bool}  $removed
+     */
+    protected function removedDayRecordsMessage(array $removed): string
+    {
+        $parts = [];
+
+        if ($removed['attendance']) {
+            $parts[] = 'el registro de asistencia';
+        }
+
+        if ($removed['retardo']) {
+            $parts[] = 'el retardo';
+        }
+
+        if ($parts === []) {
+            return '';
+        }
+
+        return ' Se quitó '.implode(' y ', $parts).' de ese día.';
     }
 
     /**
@@ -358,12 +469,15 @@ class IncidentController extends Controller
     /**
      * Register an attendance record.
      */
-    public function storeAttendance(AttendanceRecordRequest $request): JsonResponse
+    public function storeAttendance(AttendanceRecordRequest $request, SyncIncidentDay $syncDay): JsonResponse
     {
-        $record = AttendanceRecord::create($request->validated())->load('user');
+        $data = $request->validated();
+        $removedIncidents = $syncDay->forAttendance((int) $data['user_id'], (string) $data['date']);
+        $record = AttendanceRecord::create($data)->load('user');
 
         return response()->json([
-            'message' => 'Registro de asistencia guardado.',
+            'message' => 'Registro de asistencia guardado.'.$this->removedIncidentsMessage($removedIncidents),
+            'removed_incidents' => $removedIncidents,
             'record' => $this->presentAttendance($record),
         ], 201);
     }
@@ -371,15 +485,34 @@ class IncidentController extends Controller
     /**
      * Update the given attendance record.
      */
-    public function updateAttendance(AttendanceRecordRequest $request, AttendanceRecord $record): JsonResponse
-    {
+    public function updateAttendance(
+        AttendanceRecordRequest $request,
+        AttendanceRecord $record,
+        SyncIncidentDay $syncDay,
+    ): JsonResponse {
         $record->update($request->validated());
         $record->load('user');
+        $removedIncidents = $syncDay->forAttendance((int) $record->user_id, $record->date->toDateString());
 
         return response()->json([
-            'message' => 'Registro de asistencia actualizado.',
+            'message' => 'Registro de asistencia actualizado.'.$this->removedIncidentsMessage($removedIncidents),
+            'removed_incidents' => $removedIncidents,
             'record' => $this->presentAttendance($record),
         ]);
+    }
+
+    /**
+     * Message fragment for the absence incidents removed by an attendance record.
+     *
+     * @param  array<int, string>  $removed
+     */
+    protected function removedIncidentsMessage(array $removed): string
+    {
+        if ($removed === []) {
+            return '';
+        }
+
+        return ' Se quitó '.implode(', ', array_map(fn (string $label): string => '«'.$label.'»', $removed)).' de ese día.';
     }
 
     /**
@@ -466,6 +599,8 @@ class IncidentController extends Controller
             'anchor_label' => $settings->anchor_date->format('d/m/Y'),
             'payment_weekday' => (int) $settings->payment_weekday,
             'payment_weekday_label' => $settings->paymentWeekdayLabel(),
+            'tolerance_minutes' => $settings->toleranceMinutes(),
+            'tolerance_label' => $settings->toleranceLabel(),
             'payment_weekdays' => PayrollSetting::weekdayOptions(),
             'frequencies' => [
                 [

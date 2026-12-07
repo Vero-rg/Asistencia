@@ -492,12 +492,49 @@ async function submit() {
 
 :global(.role-dialog .el-dialog__body) {
     overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 @media (max-width: 720px) {
     .identity-card,
     .module-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .module-grid {
+        gap: 8px;
+    }
+
+    .module-card__list {
+        padding: 6px 10px 8px;
+    }
+}
+
+@media (max-width: 520px) {
+    :global(.role-dialog) {
+        width: 94vw !important;
+        max-height: 90vh;
+    }
+
+    :global(.role-dialog .el-dialog__header) {
+        margin-right: 0;
+        padding: 14px 16px 10px;
+    }
+
+    :global(.role-dialog .el-dialog__body) {
+        padding: 0 16px 12px;
+    }
+
+    :global(.role-dialog .el-dialog__footer) {
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 8px;
+        padding: 12px 16px;
+    }
+
+    :global(.role-dialog .el-dialog__footer .el-button) {
+        width: 100%;
+        margin-left: 0;
     }
 }
 </style>

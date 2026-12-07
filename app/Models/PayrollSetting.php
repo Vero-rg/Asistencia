@@ -6,9 +6,11 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['frequency', 'anchor_date', 'payment_weekday'])]
+#[Fillable(['frequency', 'anchor_date', 'payment_weekday', 'tolerance_minutes'])]
 class PayrollSetting extends Model
 {
+    public const DEFAULT_TOLERANCE_MINUTES = 10;
+
     public const FREQUENCY_WEEKLY = 'weekly';
 
     public const FREQUENCY_FORTNIGHTLY = 'fortnightly';
@@ -40,6 +42,7 @@ class PayrollSetting extends Model
         return [
             'anchor_date' => 'date:Y-m-d',
             'payment_weekday' => 'integer',
+            'tolerance_minutes' => 'integer',
         ];
     }
 
@@ -52,6 +55,7 @@ class PayrollSetting extends Model
             'frequency' => self::FREQUENCY_WEEKLY,
             'anchor_date' => CarbonImmutable::today()->startOfWeek()->toDateString(),
             'payment_weekday' => 3,
+            'tolerance_minutes' => self::DEFAULT_TOLERANCE_MINUTES,
         ]);
     }
 
@@ -96,5 +100,21 @@ class PayrollSetting extends Model
     public function frequencyLabel(): string
     {
         return self::frequencies()[$this->frequency] ?? $this->frequency;
+    }
+
+    /**
+     * Effective lateness tolerance in minutes.
+     */
+    public function toleranceMinutes(): int
+    {
+        return max(0, (int) ($this->tolerance_minutes ?? self::DEFAULT_TOLERANCE_MINUTES));
+    }
+
+    /**
+     * Human readable lateness tolerance, e.g. "10 min".
+     */
+    public function toleranceLabel(): string
+    {
+        return Schedule::formatMinutes($this->toleranceMinutes());
     }
 }

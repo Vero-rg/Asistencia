@@ -18,6 +18,7 @@
             icon="clock"
             vue="schedules-module"
             :vue-props="$vueProps"
+            :hide-description-on-mobile="true"
         />
     </div>
 </x-layouts.app>

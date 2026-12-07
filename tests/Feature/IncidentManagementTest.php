@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Incidents\BuildPayrollSheet;
 use App\Models\AttendanceRecord;
 use App\Models\Incident;
 use App\Models\IncidentComment;
@@ -220,6 +221,104 @@ class IncidentManagementTest extends TestCase
             route('incidents.period.refresh', ['start' => '2026-11-30', 'end' => '2026-12-06']),
             $props['urls']['refresh'],
         );
+        $this->assertSame(
+            route('incidents.period.prenomina', ['start' => '2026-11-30', 'end' => '2026-12-06']),
+            $props['urls']['prenomina'],
+        );
+    }
+
+    public function test_the_prenomina_sheet_groups_the_period_by_employee(): void
+    {
+        Incident::create([
+            ...$this->incidentPayload(),
+            'status' => Incident::STATUS_REJECTED,
+            'created_by' => $this->admin->id,
+        ]);
+
+        AttendanceRecord::create($this->attendancePayload());
+
+        $response = $this->get(route('incidents.period.prenomina', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+        ]));
+
+        $response->assertOk()
+            ->assertSee('Prenómina')
+            ->assertSee('Brenda Salas')
+            ->assertSee('Días a pagar')
+            ->assertSee('Imprimir / PDF')
+            ->assertSee('Detalle por empleado');
+    }
+
+    public function test_a_rejected_absence_is_not_a_payable_day(): void
+    {
+        Incident::create([
+            ...$this->incidentPayload([
+                'type' => Incident::TYPE_FALTA,
+                'minutes' => null,
+                'status' => Incident::STATUS_REJECTED,
+            ]),
+            'created_by' => $this->admin->id,
+        ]);
+
+        $html = $this->get(route('incidents.period.prenomina', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+        ]))->assertOk()->getContent();
+
+        $this->assertStringContainsString('Falta injustificada', $html);
+        $this->assertMatchesRegularExpression('/Días a pagar<\/p>\s*<p[^>]*>0<\/p>/u', $html);
+    }
+
+    public function test_the_prenomina_sheet_can_be_grouped_by_day(): void
+    {
+        Incident::create([
+            ...$this->incidentPayload(),
+            'created_by' => $this->admin->id,
+        ]);
+
+        $this->get(route('incidents.period.prenomina', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+            'vista' => 'dia',
+        ]))
+            ->assertOk()
+            ->assertSee('Detalle por día')
+            ->assertSee('Jueves 03/12/2026')
+            ->assertSee('Brenda Salas');
+    }
+
+    public function test_the_prenomina_sheet_only_includes_the_selected_days(): void
+    {
+        Incident::create([
+            ...$this->incidentPayload(['occurred_on' => '2026-12-01']),
+            'created_by' => $this->admin->id,
+        ]);
+        Incident::create([
+            ...$this->incidentPayload(['occurred_on' => '2026-12-05']),
+            'created_by' => $this->admin->id,
+        ]);
+
+        $response = $this->get(route('incidents.period.prenomina', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+            'vista' => 'dia',
+            'dias' => ['2026-12-05'],
+        ]));
+
+        $response->assertOk()
+            ->assertSee('Sábado 05/12/2026')
+            ->assertDontSee('Martes 01/12/2026')
+            ->assertSee('1 de 7');
+    }
+
+    public function test_the_prenomina_sheet_rejects_an_unknown_view(): void
+    {
+        $this->get(route('incidents.period.prenomina', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+            'vista' => 'semanal',
+        ]))->assertSessionHasErrors('vista');
     }
 
     public function test_payroll_periods_can_be_switched_to_fortnightly(): void
@@ -264,6 +363,88 @@ class IncidentManagementTest extends TestCase
             'frequency' => 'daily',
             'anchor_date' => '2026-12-01',
         ])->assertUnprocessable()->assertJsonValidationErrors('frequency');
+    }
+
+    public function test_the_lateness_tolerance_has_a_default_and_is_exposed_to_the_islands(): void
+    {
+        $props = $this->islandProps($this->get('/incidencias')->assertOk()->getContent());
+
+        $this->assertSame(PayrollSetting::DEFAULT_TOLERANCE_MINUTES, $props['settings']['tolerance_minutes']);
+        $this->assertSame('10 min', $props['settings']['tolerance_label']);
+    }
+
+    public function test_the_lateness_tolerance_can_be_updated(): void
+    {
+        $response = $this->putJson('/incidencias/configuracion', [
+            'frequency' => PayrollSetting::FREQUENCY_WEEKLY,
+            'tolerance_minutes' => 20,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('settings.tolerance_minutes', 20)
+            ->assertJsonPath('settings.tolerance_label', '20 min');
+
+        $this->assertDatabaseHas('payroll_settings', ['tolerance_minutes' => 20]);
+    }
+
+    public function test_the_lateness_tolerance_must_be_a_reasonable_amount_of_minutes(): void
+    {
+        $this->putJson('/incidencias/configuracion', [
+            'frequency' => PayrollSetting::FREQUENCY_WEEKLY,
+            'tolerance_minutes' => 500,
+        ])->assertUnprocessable()->assertJsonValidationErrors('tolerance_minutes');
+
+        $this->putJson('/incidencias/configuracion', [
+            'frequency' => PayrollSetting::FREQUENCY_WEEKLY,
+            'tolerance_minutes' => -5,
+        ])->assertUnprocessable()->assertJsonValidationErrors('tolerance_minutes');
+    }
+
+    public function test_retardos_beyond_the_tolerance_are_counted_in_the_summary(): void
+    {
+        Incident::create([
+            ...$this->incidentPayload(['minutes' => 25]),
+            'created_by' => $this->admin->id,
+        ]);
+        Incident::create([
+            ...$this->incidentPayload(['occurred_on' => '2026-12-04', 'minutes' => 5]),
+            'created_by' => $this->admin->id,
+        ]);
+
+        $props = $this->periodProps();
+
+        $this->assertSame(2, $props['summary']['retardos_count']);
+        $this->assertSame(1, $props['summary']['retardos_over_tolerance']);
+
+        $this->putJson('/incidencias/configuracion', [
+            'frequency' => PayrollSetting::FREQUENCY_WEEKLY,
+            'tolerance_minutes' => 30,
+        ])->assertOk();
+
+        $this->assertSame(0, $this->periodProps()['summary']['retardos_over_tolerance']);
+    }
+
+    public function test_the_prenomina_flags_retardos_outside_the_tolerance(): void
+    {
+        Incident::create([
+            ...$this->incidentPayload(['minutes' => 25]),
+            'created_by' => $this->admin->id,
+        ]);
+
+        $this->get(route('incidents.period.prenomina', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+        ]))->assertOk()->assertSee('fuera de tolerancia');
+
+        $this->putJson('/incidencias/configuracion', [
+            'frequency' => PayrollSetting::FREQUENCY_WEEKLY,
+            'tolerance_minutes' => 30,
+        ])->assertOk();
+
+        $this->get(route('incidents.period.prenomina', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+        ]))->assertOk()->assertDontSee('fuera de tolerancia');
     }
 
     public function test_an_incident_can_be_registered(): void
@@ -482,5 +663,150 @@ class IncidentManagementTest extends TestCase
             ->assertJsonCount(1, 'attendance')
             ->assertJsonPath('attendance.0.user_name', 'Brenda Salas')
             ->assertJsonPath('summary.attendance_count', 1);
+    }
+
+    public function test_registering_an_absence_removes_the_attendance_record_of_that_day(): void
+    {
+        AttendanceRecord::create($this->attendancePayload());
+
+        $response = $this->postJson('/incidencias', $this->incidentPayload([
+            'type' => Incident::TYPE_VACACIONES,
+            'status' => Incident::STATUS_JUSTIFIED,
+            'minutes' => null,
+        ]));
+
+        $response->assertCreated()
+            ->assertJsonPath('removed_attendance', true)
+            ->assertJsonPath('incident.type', Incident::TYPE_VACACIONES);
+
+        $this->assertStringContainsString('Se quitó el registro de asistencia', $response->json('message'));
+        $this->assertDatabaseMissing('attendance_records', ['user_id' => $this->employee->id, 'date' => '2026-12-03']);
+    }
+
+    public function test_registering_attendance_removes_the_absence_incident_of_that_day(): void
+    {
+        Incident::create([
+            ...$this->incidentPayload([
+                'type' => Incident::TYPE_PERMISO_CON_GOCE,
+                'status' => Incident::STATUS_JUSTIFIED,
+                'minutes' => null,
+            ]),
+            'created_by' => $this->admin->id,
+        ]);
+
+        $response = $this->postJson('/incidencias/asistencia', $this->attendancePayload());
+
+        $response->assertCreated()
+            ->assertJsonPath('record.check_in', '09:05');
+
+        $this->assertSame(['Permiso con goce'], $response->json('removed_incidents'));
+        $this->assertStringContainsString('Permiso con goce', $response->json('message'));
+        $this->assertDatabaseCount('incidents', 0);
+    }
+
+    public function test_a_retardo_keeps_the_attendance_record_of_that_day(): void
+    {
+        AttendanceRecord::create($this->attendancePayload());
+
+        $this->postJson('/incidencias', $this->incidentPayload())
+            ->assertCreated()
+            ->assertJsonPath('removed_attendance', false);
+
+        $this->assertDatabaseCount('attendance_records', 1);
+    }
+
+    public function test_the_absence_incident_types_are_the_new_ones(): void
+    {
+        $this->assertArrayHasKey(Incident::TYPE_PERMISO_CON_GOCE, Incident::types());
+        $this->assertArrayHasKey(Incident::TYPE_PERMISO_SIN_GOCE, Incident::types());
+        $this->assertArrayHasKey(Incident::TYPE_DESCANSO, Incident::types());
+        $this->assertArrayHasKey(Incident::TYPE_INCAPACIDAD_LABORAL, Incident::types());
+        $this->assertArrayHasKey(Incident::TYPE_INCAPACIDAD_GENERAL, Incident::types());
+        $this->assertArrayNotHasKey('permiso', Incident::types());
+        $this->assertArrayNotHasKey('incapacidad', Incident::types());
+
+        foreach ([Incident::TYPE_PERMISO_CON_GOCE, Incident::TYPE_PERMISO_SIN_GOCE, Incident::TYPE_DESCANSO, Incident::TYPE_INCAPACIDAD_LABORAL, Incident::TYPE_INCAPACIDAD_GENERAL] as $type) {
+            $this->postJson('/incidencias', $this->incidentPayload([
+                'type' => $type,
+                'status' => Incident::STATUS_JUSTIFIED,
+                'minutes' => null,
+            ]))->assertCreated()->assertJsonPath('incident.type', $type);
+        }
+
+        $this->postJson('/incidencias', $this->incidentPayload(['type' => 'permiso']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('type');
+    }
+
+    public function test_a_rest_day_is_a_payable_absence_with_its_own_label(): void
+    {
+        Incident::create([
+            ...$this->incidentPayload([
+                'type' => Incident::TYPE_DESCANSO,
+                'status' => Incident::STATUS_JUSTIFIED,
+                'minutes' => null,
+                'occurred_on' => '2026-12-03',
+            ]),
+            'created_by' => $this->admin->id,
+        ]);
+
+        $sheet = app(BuildPayrollSheet::class)->execute($this->periodProps(), 'empleado');
+        $row = collect($sheet['by_employee'][0]['rows'])->firstWhere('date', '2026-12-03');
+
+        $this->assertSame('Día de descanso', $row['status']['label']);
+        $this->assertSame('emerald', $row['status']['tone']);
+        $this->assertTrue($row['is_paid']);
+    }
+
+    public function test_a_permission_without_pay_is_not_a_payable_day(): void
+    {
+        $paid = Incident::create([
+            ...$this->incidentPayload([
+                'type' => Incident::TYPE_PERMISO_CON_GOCE,
+                'status' => Incident::STATUS_JUSTIFIED,
+                'minutes' => null,
+                'occurred_on' => '2026-12-01',
+            ]),
+            'created_by' => $this->admin->id,
+        ]);
+        $unpaid = Incident::create([
+            ...$this->incidentPayload([
+                'type' => Incident::TYPE_PERMISO_SIN_GOCE,
+                'status' => Incident::STATUS_JUSTIFIED,
+                'minutes' => null,
+                'occurred_on' => '2026-12-02',
+            ]),
+            'created_by' => $this->admin->id,
+        ]);
+
+        $sheet = app(BuildPayrollSheet::class)
+            ->execute($this->periodProps(), 'empleado');
+
+        $rows = collect($sheet['by_employee'][0]['rows'])->keyBy('date');
+
+        $this->assertTrue($rows['2026-12-01']['is_paid']);
+        $this->assertFalse($rows['2026-12-02']['is_paid']);
+        $this->assertNotNull($paid->id);
+        $this->assertNotNull($unpaid->id);
+    }
+
+    public function test_the_clock_clears_the_absence_of_the_day_on_check_in(): void
+    {
+        Incident::create([
+            ...$this->incidentPayload([
+                'user_id' => $this->admin->id,
+                'type' => Incident::TYPE_INCAPACIDAD_GENERAL,
+                'status' => Incident::STATUS_JUSTIFIED,
+                'minutes' => null,
+                'occurred_on' => '2026-12-04',
+            ]),
+            'created_by' => $this->admin->id,
+        ]);
+
+        $response = $this->postJson('/asistencia/reloj', ['event' => 'check_in']);
+
+        $response->assertOk();
+        $this->assertSame(['Incapacidad general'], $response->json('removed_incidents'));
+        $this->assertDatabaseCount('incidents', 0);
     }
 }

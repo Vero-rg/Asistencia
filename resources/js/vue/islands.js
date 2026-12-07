@@ -6,6 +6,7 @@ import 'element-plus/dist/index.css';
 
 import ModulePlaceholder from './ModulePlaceholder.vue';
 import AttendanceClock from './attendance/AttendanceClock.vue';
+import ElementField from './fields/ElementField.vue';
 import HolidaysModule from './holidays/HolidaysModule.vue';
 import PeriodDetail from './incidents/PeriodDetail.vue';
 import PeriodsModule from './incidents/PeriodsModule.vue';
@@ -16,6 +17,7 @@ import UsersModule from './users/UsersModule.vue';
 const components = {
     'module-placeholder': ModulePlaceholder,
     'attendance-clock': AttendanceClock,
+    'el-field': ElementField,
     'holidays-module': HolidaysModule,
     'period-detail': PeriodDetail,
     'periods-module': PeriodsModule,

@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
+    ArrowDown,
+    ArrowUp,
     Connection,
     Delete,
     EditPen,
@@ -56,10 +58,13 @@ const editingPermission = ref(null);
 const deletingRoleId = ref(null);
 const deletingPermissionId = ref(null);
 
+const statsOpen = ref(false);
+
 const liveStats = computed(() => [
     {
         key: 'roles',
         label: 'Roles',
+        shortLabel: 'Roles',
         value: rows.value.length,
         icon: Management,
         tone: 'indigo',
@@ -67,6 +72,7 @@ const liveStats = computed(() => [
     {
         key: 'permissions',
         label: 'Permisos',
+        shortLabel: 'Permisos',
         value: permissionRows.value.length,
         icon: Key,
         tone: 'violet',
@@ -74,6 +80,7 @@ const liveStats = computed(() => [
     {
         key: 'assignments',
         label: 'Permisos asignados',
+        shortLabel: 'Asignados',
         value: rows.value.reduce((total, role) => total + role.permissions_count, 0),
         icon: Connection,
         tone: 'amber',
@@ -81,6 +88,7 @@ const liveStats = computed(() => [
     {
         key: 'users',
         label: 'Usuarios con rol',
+        shortLabel: 'Usuarios',
         value: rows.value.reduce((total, role) => total + role.users_count, 0),
         icon: UserFilled,
         tone: 'emerald',
@@ -137,8 +145,13 @@ const filteredPermissionGroups = computed(() => {
 });
 
 const tabs = computed(() => [
-    { key: 'roles', label: 'Roles', count: rows.value.length },
-    { key: 'permissions', label: 'Catálogo de permisos', count: permissionRows.value.length },
+    { key: 'roles', label: 'Roles', shortLabel: 'Roles', count: rows.value.length },
+    {
+        key: 'permissions',
+        label: 'Catálogo de permisos',
+        shortLabel: 'Permisos',
+        count: permissionRows.value.length,
+    },
 ]);
 
 function moduleCoverage(role) {
@@ -285,7 +298,28 @@ async function confirmDeletePermission(permission) {
 
 <template>
     <div class="roles-module">
-        <div class="stats-grid">
+        <button
+            type="button"
+            class="stats-summary"
+            :aria-expanded="statsOpen"
+            @click="statsOpen = !statsOpen"
+        >
+            <span class="stats-summary__chips">
+                <span v-for="stat in liveStats" :key="stat.key" class="stats-summary__chip">
+                    <strong>{{ stat.value }}</strong>
+                    {{ stat.shortLabel }}
+                </span>
+            </span>
+            <span class="stats-summary__toggle">
+                <span class="stats-summary__toggle-text">{{ statsOpen ? 'Ocultar' : 'Resumen' }}</span>
+                <el-icon :size="11">
+                    <ArrowUp v-if="statsOpen" />
+                    <ArrowDown v-else />
+                </el-icon>
+            </span>
+        </button>
+
+        <div class="stats-grid" :class="{ 'is-open': statsOpen }">
             <div v-for="stat in liveStats" :key="stat.key" class="stat-card" :class="`stat-card--${stat.tone}`">
                 <span class="stat-card__icon">
                     <el-icon :size="20"><component :is="stat.icon" /></el-icon>
@@ -306,7 +340,8 @@ async function confirmDeletePermission(permission) {
                 :class="{ 'module-tabs__button--active': activeTab === tab.key }"
                 @click="activeTab = tab.key"
             >
-                {{ tab.label }}
+                <span class="module-tabs__label-full">{{ tab.label }}</span>
+                <span class="module-tabs__label-short">{{ tab.shortLabel }}</span>
                 <span class="module-tabs__count">{{ tab.count }}</span>
             </button>
         </div>
@@ -444,7 +479,8 @@ async function confirmDeletePermission(permission) {
                         Limpiar
                     </el-button>
                     <el-button type="primary" :icon="Plus" @click="openCreatePermission">
-                        Nuevo permiso
+                        <span class="btn-label-full">Nuevo permiso</span>
+                        <span class="btn-label-short">Nuevo</span>
                     </el-button>
                 </div>
             </div>
@@ -453,7 +489,9 @@ async function confirmDeletePermission(permission) {
                 <section v-for="group in filteredPermissionGroups" :key="group.value" class="permission-group">
                     <header class="permission-group__head">
                         <h3 class="permission-group__title">{{ group.label }}</h3>
-                        <span class="permission-group__count">{{ group.items.length }} permiso(s)</span>
+                        <span class="permission-group__count">
+                        {{ group.items.length }}<span class="permission-group__count-word"> permiso(s)</span>
+                    </span>
                         <span class="permission-group__line"></span>
                     </header>
 
@@ -548,6 +586,61 @@ async function confirmDeletePermission(permission) {
 }
 
 /* Métricas */
+/* Métricas */
+.stats-summary {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
+    cursor: pointer;
+    text-align: left;
+}
+
+.stats-summary__chips {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 4px 5px;
+    min-width: 0;
+}
+
+.stats-summary__chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #475569;
+    white-space: nowrap;
+}
+
+.stats-summary__chip strong {
+    font-size: 0.82rem;
+    color: #0f172a;
+}
+
+.stats-summary__toggle {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #6366f1;
+    white-space: nowrap;
+}
+
 .stats-grid {
     display: grid;
     gap: 14px;
@@ -639,6 +732,14 @@ async function confirmDeletePermission(permission) {
     color: #64748b;
     cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.module-tabs__label-short {
+    display: none;
+}
+
+.btn-label-short {
+    display: none;
 }
 
 .module-tabs__button:hover {
@@ -1000,6 +1101,71 @@ async function confirmDeletePermission(permission) {
     padding: 20px 16px 12px;
 }
 
+@media (max-width: 860px) {
+    .stats-summary {
+        display: flex;
+    }
+
+    .stats-grid {
+        display: none;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .stats-grid.is-open {
+        display: grid;
+    }
+
+    .stat-card {
+        gap: 10px;
+        padding: 12px;
+        border-radius: 14px;
+    }
+
+    .stat-card__icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+    }
+
+    .stat-card__icon :deep(.el-icon) {
+        font-size: 16px;
+    }
+
+    .stat-card__value {
+        font-size: 1.15rem;
+    }
+
+    .stat-card__label {
+        font-size: 0.68rem;
+        line-height: 1.25;
+    }
+
+    .module-tabs {
+        gap: 6px;
+        padding: 5px;
+        width: 100%;
+        flex-wrap: nowrap;
+    }
+
+    .module-tabs__button {
+        flex: 1;
+        justify-content: center;
+        gap: 5px;
+        padding: 7px 8px;
+        font-size: 0.76rem;
+        min-width: 0;
+    }
+
+    .module-tabs__label-full {
+        display: none;
+    }
+
+    .module-tabs__label-short {
+        display: inline;
+    }
+}
+
 @media (max-width: 720px) {
     .toolbar__search,
     .toolbar__filter {
@@ -1009,28 +1175,163 @@ async function confirmDeletePermission(permission) {
     .toolbar__actions {
         width: 100%;
         margin-left: 0;
+        gap: 8px;
     }
 
     .toolbar__actions :deep(.el-button) {
-        flex: 1 1 100%;
+        flex: 1 1 0;
         min-width: 0;
         margin-left: 0;
+        padding-inline: 6px;
+        font-size: 0.76rem;
+    }
+
+    .toolbar__actions :deep(.el-button .el-icon) {
+        margin-right: 3px;
+        font-size: 13px;
     }
 
     .role-grid {
         grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    .role-card {
+        padding: 12px;
+        border-radius: 14px;
+        gap: 10px;
+    }
+
+    .role-card__head {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .role-card__icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+    }
+
+    .role-card__icon :deep(.el-icon) {
+        font-size: 16px;
+    }
+
+    .role-card__title {
+        flex: 1 1 calc(100% - 44px);
+    }
+
+    .role-card__name {
+        font-size: 0.9rem;
+        overflow-wrap: break-word;
+    }
+
+    .role-card__users {
+        margin-left: 40px;
+    }
+
+    .role-card__coverage {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+    }
+
+    .coverage-chip {
+        justify-content: space-between;
+    }
+
+    .role-card__description {
+        -webkit-line-clamp: 2;
     }
 
     .permission-row {
         flex-wrap: wrap;
+        gap: 8px;
+        padding: 10px 12px;
+    }
+
+    .permission-row__description {
+        -webkit-line-clamp: 2;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
     }
 
     .permission-row__roles {
-        margin-left: 42px;
+        margin-left: 38px;
     }
 
     .permission-row__actions {
         margin-left: auto;
     }
+
+    .permission-group__head {
+        gap: 8px;
+    }
+
+    .permission-group__count {
+        white-space: nowrap;
+    }
+
+    .permission-group__count-word {
+        display: none;
+    }
+
+    .btn-label-full {
+        display: none;
+    }
+
+    .btn-label-short {
+        display: inline;
+    }
+
+    .permission-row {
+        padding: 9px 10px;
+    }
+
+    .panel {
+        padding: 14px;
+    }
 }
+@media (max-width: 420px) {
+    .stats-summary {
+        padding: 9px 10px;
+    }
+
+    .stats-summary__toggle-text {
+        display: none;
+    }
+
+    .stats-summary__chip {
+        font-size: 0.62rem;
+        padding: 2px 7px;
+    }
+
+    .stats-summary__chip strong {
+        font-size: 0.75rem;
+    }
+
+    .toolbar__actions :deep(.el-button .el-icon) {
+        display: none;
+    }
+
+    .coverage-chip {
+        padding: 2px 7px;
+        font-size: 0.64rem;
+    }
+
+    .role-card {
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .role-card__description {
+        font-size: 0.74rem;
+    }
+
+    .role-card__foot {
+        gap: 8px;
+    }
+}
+
 </style>

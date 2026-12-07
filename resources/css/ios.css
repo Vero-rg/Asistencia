@@ -1,0 +1,306 @@
+/*
+ * Sistema visual "iOS" compartido por las vistas Blade.
+ *
+ * Este archivo se carga después de Tailwind y de Element Plus, por lo que
+ * también es el lugar donde fijamos el color primario del proyecto: el indigo
+ * que usan los botones de "Crear usuario".
+ */
+
+/*
+ * `:root:root` gana en especificidad al `:root` de Element Plus, que se
+ * inyecta después de este archivo cuando carga la isla de Vue.
+ */
+:root:root {
+    /* Marca */
+    --ios-tint: #4f46e5;
+    --ios-tint-strong: #4338ca;
+    --ios-tint-soft: #eef2ff;
+
+    /* Superficies */
+    --ios-surface: rgba(255, 255, 255, 0.94);
+    --ios-surface-muted: #f8fafc;
+    --ios-hairline: rgba(148, 163, 184, 0.22);
+    --ios-hairline-strong: rgba(148, 163, 184, 0.32);
+
+    /* Radios */
+    --ios-radius-card: 1.5rem;
+    --ios-radius-field: 0.9rem;
+    --ios-radius-button: 1rem;
+
+    /* Element Plus: primary por defecto (indigo 600) */
+    --el-color-primary: #4f46e5;
+    --el-color-primary-light-3: #6366f1;
+    --el-color-primary-light-5: #a5b4fc;
+    --el-color-primary-light-7: #c7d2fe;
+    --el-color-primary-light-8: #e0e7ff;
+    --el-color-primary-light-9: #eef2ff;
+    --el-color-primary-dark-2: #4338ca;
+    --el-border-radius-base: 0.75rem;
+    --el-border-radius-small: 0.6rem;
+    --el-border-radius-round: 999px;
+}
+
+/* ------------------------------------------------------------------ *
+ * Tarjetas
+ * ------------------------------------------------------------------ */
+
+@layer components {
+.ios-card {
+    overflow: hidden;
+    border-radius: var(--ios-radius-card);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    background-color: var(--ios-surface);
+    box-shadow: 0 24px 50px -38px rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(16px);
+}
+
+.ios-card--plain {
+    box-shadow: 0 18px 38px -34px rgba(15, 23, 42, 0.45);
+}
+
+.ios-inset {
+    border-radius: 1.15rem;
+    border: 1px solid var(--ios-hairline);
+    background-color: var(--ios-surface-muted);
+}
+
+/* ------------------------------------------------------------------ *
+ * Campos nativos
+ * ------------------------------------------------------------------ */
+
+.ios-field {
+    display: block;
+    width: 100%;
+    -webkit-appearance: none;
+    appearance: none;
+    border: 1px solid #e2e8f0;
+    border-radius: var(--ios-radius-field);
+    background-color: #f8fafc;
+    padding: 0.7rem 0.9rem;
+    font-size: 0.92rem;
+    line-height: 1.35;
+    color: #0f172a;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.ios-field::placeholder {
+    color: #94a3b8;
+}
+
+.ios-field:hover {
+    background-color: #f1f5f9;
+}
+
+.ios-field:focus {
+    outline: none;
+    border-color: #818cf8;
+    background-color: #ffffff;
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.14);
+}
+
+}
+
+/* ------------------------------------------------------------------ *
+ * Islas de Element Plus integradas en filas iOS
+ *
+ * Estas reglas quedan fuera de `@layer` a propósito: el CSS de Element Plus
+ * no usa capas, así que necesita la misma "fuerza" (o más) para ganarle.
+ * ------------------------------------------------------------------ */
+
+.el-field-island {
+    min-height: 2.85rem;
+}
+
+.el-field-island .el-select,
+.el-field-island .el-date-editor.el-input,
+.el-field-island .el-date-editor .el-input__wrapper {
+    width: 100%;
+}
+
+.el-field-island .el-select__wrapper,
+.el-field-island .el-input__wrapper {
+    min-height: 2.85rem;
+    padding: 0 0.9rem;
+    border-radius: var(--ios-radius-field);
+    background-color: #f8fafc;
+    box-shadow: 0 0 0 1px #e2e8f0 inset;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.el-field-island .el-select__wrapper:hover,
+.el-field-island .el-input__wrapper:hover {
+    background-color: #f1f5f9;
+}
+
+.el-field-island .el-select__wrapper.is-focused,
+.el-field-island .el-input__wrapper.is-focus {
+    background-color: #ffffff;
+    box-shadow: 0 0 0 1px #818cf8 inset, 0 0 0 4px rgba(99, 102, 241, 0.14);
+}
+
+.el-field-island .el-select__selected-item,
+.el-field-island .el-select__placeholder,
+.el-field-island .el-input__inner {
+    font-size: 0.92rem;
+    color: #0f172a;
+}
+
+.el-field-island .el-select__placeholder.is-transparent,
+.el-field-island .el-input__inner::placeholder {
+    color: #94a3b8;
+}
+
+.el-field-island .el-select__caret,
+.el-field-island .el-input__icon {
+    color: #94a3b8;
+}
+
+.el-field-island .is-invalid .el-select__wrapper,
+.el-field-island .is-invalid .el-input__wrapper {
+    box-shadow: 0 0 0 1px #fb7185 inset;
+}
+
+/* El panel de Element Plus se dibuja fuera de la tarjeta */
+.el-field-island .is-invalid ~ .el-popper,
+html .el-picker-panel,
+html .el-select-dropdown {
+    border-radius: 1rem;
+}
+
+/* ------------------------------------------------------------------ *
+ * Switch estilo iOS
+ * ------------------------------------------------------------------ */
+
+@layer components {
+
+.ios-switch {
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+    width: 51px;
+    height: 31px;
+    border-radius: 999px;
+    background-color: #e2e8f0;
+    transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ios-switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 999px;
+    background-color: #ffffff;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+    transition: transform 0.2s ease;
+}
+
+.ios-switch-input:checked + .ios-switch {
+    background-color: #10b981;
+}
+
+.ios-switch-input:checked + .ios-switch::after {
+    transform: translateX(20px);
+}
+
+.ios-switch-input:focus-visible + .ios-switch {
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.22);
+}
+
+/* ------------------------------------------------------------------ *
+ * Botones
+ * ------------------------------------------------------------------ */
+
+.ios-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1.1rem;
+    border: 1px solid transparent;
+    border-radius: var(--ios-radius-button);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.15;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.ios-button:active {
+    transform: scale(0.985);
+}
+
+.ios-button:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.22);
+}
+
+.ios-button--primary {
+    background-image: linear-gradient(180deg, #6366f1, #4f46e5);
+    color: #ffffff;
+    box-shadow: 0 14px 26px -16px rgba(79, 70, 229, 0.7);
+}
+
+.ios-button--primary:hover {
+    background-image: linear-gradient(180deg, #4f46e5, #4338ca);
+}
+
+.ios-button--secondary {
+    border-color: var(--ios-hairline-strong);
+    background-color: #ffffff;
+    color: #475569;
+    box-shadow: 0 10px 20px -20px rgba(15, 23, 42, 0.45);
+}
+
+.ios-button--secondary:hover {
+    background-color: #f8fafc;
+    color: #0f172a;
+}
+
+.ios-button--danger {
+    border-color: #fecdd3;
+    background-color: #ffffff;
+    color: #e11d48;
+}
+
+.ios-button--danger:hover {
+    background-color: #fff1f2;
+}
+
+.ios-button--sm {
+    padding: 0.5rem 0.85rem;
+    border-radius: 0.8rem;
+    font-size: 0.8rem;
+}
+
+/* ------------------------------------------------------------------ *
+ * Pills
+ * ------------------------------------------------------------------ */
+
+.ios-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border-radius: 999px;
+    border: 1px solid var(--ios-hairline);
+    background-color: rgba(255, 255, 255, 0.82);
+    padding: 0.4rem 0.8rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #475569;
+    box-shadow: 0 10px 22px -24px rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(12px);
+    transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.ios-pill:hover {
+    border-color: #c7d2fe;
+    background-color: #ffffff;
+    color: #4338ca;
+}
+}
+
+

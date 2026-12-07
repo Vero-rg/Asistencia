@@ -123,6 +123,7 @@ async function submit() {
         width="min(560px, 94vw)"
         top="8vh"
         :close-on-click-modal="false"
+        class="holiday-dialog"
     >
         <el-form
             ref="formRef"
@@ -172,7 +173,7 @@ async function submit() {
                     :rows="2"
                     maxlength="500"
                     show-word-limit
-                    placeholder="Detalle opcional (aplica para toda la empresa, es local, etc.)."
+                    placeholder="Detalle opcional: empresa, local, etc."
                 />
             </el-form-item>
 
@@ -224,6 +225,29 @@ async function submit() {
 @media (max-width: 560px) {
     .form-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    :global(.holiday-dialog) {
+        width: 94vw !important;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+    }
+
+    :global(.holiday-dialog .el-dialog__body) {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    :global(.holiday-dialog .el-dialog__footer) {
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 8px;
+    }
+
+    :global(.holiday-dialog .el-dialog__footer .el-button) {
+        width: 100%;
+        margin-left: 0;
     }
 }
 </style>

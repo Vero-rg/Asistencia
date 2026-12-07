@@ -1,7 +1,8 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
+    ArrowDown,
     ArrowLeft,
     Calendar,
     ChatDotRound,
@@ -11,7 +12,7 @@ import {
     EditPen,
     MoreFilled,
     Plus,
-    Refresh,
+    Printer,
     Search,
     Timer,
     Warning,
@@ -72,8 +73,19 @@ const QUICK_INCIDENTS = {
     'falta-injustificada': { type: 'falta', status: 'rejected', label: 'Falta injustificada' },
     'falta-justificada': { type: 'falta', status: 'justified', label: 'Falta justificada' },
     vacaciones: { type: 'vacaciones', status: 'justified', label: 'Vacaciones' },
-    incapacidad: { type: 'incapacidad', status: 'justified', label: 'Incapacidad' },
-    permiso: { type: 'permiso', status: 'pending', label: 'Permiso' },
+    descanso: { type: 'descanso', status: 'justified', label: 'Día de descanso' },
+    'permiso-con-goce': { type: 'permiso_con_goce', status: 'justified', label: 'Permiso con goce' },
+    'permiso-sin-goce': { type: 'permiso_sin_goce', status: 'justified', label: 'Permiso sin goce' },
+    'incapacidad-laboral': {
+        type: 'incapacidad_laboral',
+        status: 'justified',
+        label: 'Incapacidad laboral',
+    },
+    'incapacidad-general': {
+        type: 'incapacidad_general',
+        status: 'justified',
+        label: 'Incapacidad general',
+    },
 };
 
 const STATUS_TYPES = {
@@ -90,14 +102,24 @@ const summaryState = ref({ ...props.summary });
 const search = ref('');
 const refreshing = ref(false);
 const busyKey = ref(null);
+const summaryOpen = ref(false);
+const selectedDates = ref(props.days.map((day) => day.date));
+const onlyWithActivity = ref(false);
+
+const SYNC_INTERVAL = 15000;
+const lastSyncAt = ref(new Date());
+const syncFailed = ref(false);
+let syncTimer = null;
 
 const attendanceDialogVisible = ref(false);
 const editingRecord = ref(null);
 const attendancePreset = reactive({ user_id: null, date: '' });
+const attendanceConflict = ref(null);
 
 const incidentDialogVisible = ref(false);
 const editingIncident = ref(null);
 const incidentPreset = reactive({ type: 'retardo', status: 'pending', user_id: null, date: '' });
+const incidentConflict = ref(null);
 
 const attendanceMap = computed(() => {
     const map = new Map();
@@ -132,6 +154,58 @@ function hasActivity(userId) {
     );
 }
 
+const toleranceMinutes = computed(() => Math.max(0, Number(props.settings?.tolerance_minutes ?? 0)));
+
+function lateTitle(late) {
+    const tolerance = toleranceMinutes.value;
+
+    return late.exceeds
+        ? `Retardo de ${late.label} · fuera de la tolerancia de ${tolerance} min`
+        : `Retardo de ${late.label} · dentro de la tolerancia de ${tolerance} min`;
+}
+
+const allDatesSelected = computed(() => selectedDates.value.length === props.days.length);
+
+const visibleDays = computed(() => props.days.filter((day) => selectedDates.value.includes(day.date)));
+
+const dayFilterLabel = computed(() => {
+    if (allDatesSelected.value) {
+        return 'Todos los días';
+    }
+
+    if (!selectedDates.value.length) {
+        return 'Sin días';
+    }
+
+    if (selectedDates.value.length === 1) {
+        const day = props.days.find((item) => item.date === selectedDates.value[0]);
+
+        return day ? `${day.weekday_short} ${day.day_number}` : '1 día';
+    }
+
+    return `${selectedDates.value.length} de ${props.days.length} días`;
+});
+
+const prenominaUrl = computed(() => {
+    const params = new URLSearchParams({ vista: 'empleado' });
+
+    if (!allDatesSelected.value) {
+        selectedDates.value.forEach((date) => params.append('dias[]', date));
+    }
+
+    return `${props.urls.prenomina}?${params.toString()}`;
+});
+
+function toggleDate(date) {
+    selectedDates.value = selectedDates.value.includes(date)
+        ? selectedDates.value.filter((value) => value !== date)
+        : [...selectedDates.value, date].sort();
+}
+
+function selectAllDates() {
+    selectedDates.value = props.days.map((day) => day.date);
+}
+
 const employeeRows = computed(() => {
     const term = search.value.trim().toLowerCase();
 
@@ -147,9 +221,11 @@ const employeeRows = computed(() => {
                 .some((value) => String(value).toLowerCase().includes(term));
         })
         .map((user) => {
-            const days = props.days.map((day) => {
+            const days = visibleDays.value.map((day) => {
                 const key = `${user.id}|${day.date}`;
                 const dayIncidents = incidentMap.value.get(key) ?? [];
+                const retardo = dayIncidents.find((incident) => incident.type === 'retardo') ?? null;
+                const lateMinutes = Number(retardo?.minutes ?? 0);
 
                 return {
                     ...day,
@@ -159,7 +235,14 @@ const employeeRows = computed(() => {
                         : false,
                     has_schedule: Boolean(user.has_schedule),
                     record: attendanceMap.value.get(key) ?? null,
-                    retardo: dayIncidents.find((incident) => incident.type === 'retardo') ?? null,
+                    retardo,
+                    late: retardo
+                        ? {
+                              minutes: lateMinutes,
+                              label: retardo.minutes_label ?? `${lateMinutes} min`,
+                              exceeds: lateMinutes > toleranceMinutes.value,
+                          }
+                        : null,
                     incident: dayIncidents.find((incident) => incident.type !== 'retardo') ?? null,
                 };
             });
@@ -177,11 +260,21 @@ const employeeRows = computed(() => {
                     overtime_label: formatMinutes(overtime),
                     incidents: days.filter((day) => day.incident).length,
                 },
+                hasActivity: days.some((day) => day.record || day.incident || day.retardo),
             };
-        });
+        })
+        .filter((row) => !onlyWithActivity.value || row.hasActivity);
 });
 
 const today = computed(() => props.days.find((day) => day.is_today)?.date ?? props.period.start_date);
+
+const emptyDescription = computed(() => {
+    if (!allDatesSelected.value || onlyWithActivity.value) {
+        return 'No hay empleados con actividad en los días seleccionados.';
+    }
+
+    return 'No hay empleados que coincidan con la búsqueda.';
+});
 
 function formatMinutes(minutes) {
     const total = Math.max(0, Math.round(minutes ?? 0));
@@ -206,9 +299,12 @@ function tone(incident) {
 
     return {
         retardo: 'amber',
-        permiso: 'sky',
+        permiso_con_goce: 'sky',
+        permiso_sin_goce: 'orange',
         vacaciones: 'violet',
-        incapacidad: 'slate',
+        descanso: 'emerald',
+        incapacidad_laboral: 'teal',
+        incapacidad_general: 'slate',
     }[incident.type] ?? 'slate';
 }
 
@@ -228,17 +324,24 @@ function incidentLabel(incident) {
     return incident.status === 'rejected' ? 'Falta injustificada' : 'Falta';
 }
 
+function lateTone(day) {
+    return day.late?.exceeds ? 'rose' : 'amber';
+}
+
 function dayStatus(day) {
     if (day.incident) {
         return { label: incidentLabel(day.incident), tone: tone(day.incident) };
     }
 
     if (day.record) {
-        return { label: day.record.status_label, tone: day.record.status === 'late' ? 'amber' : 'emerald' };
+        return {
+            label: day.record.status_label,
+            tone: day.record.status === 'late' ? lateTone(day) : 'emerald',
+        };
     }
 
     if (day.retardo) {
-        return { label: 'Retardo', tone: 'amber' };
+        return { label: 'Retardo', tone: lateTone(day) };
     }
 
     if (!day.has_schedule) {
@@ -261,6 +364,8 @@ async function refresh(silent = true) {
         });
 
         if (!response.ok) {
+            syncFailed.value = true;
+
             if (!silent) {
                 ElMessage.error('No se pudo actualizar el periodo.');
             }
@@ -272,9 +377,13 @@ async function refresh(silent = true) {
         attendanceList.value = data.attendance ?? [];
         incidentsList.value = data.incidents ?? [];
         summaryState.value = data.summary ?? summaryState.value;
+        lastSyncAt.value = new Date();
+        syncFailed.value = false;
 
         return true;
     } catch (error) {
+        syncFailed.value = true;
+
         if (!silent) {
             ElMessage.error('No se pudo conectar con el servidor.');
         }
@@ -285,10 +394,83 @@ async function refresh(silent = true) {
     }
 }
 
+/**
+ * Background sync: keeps the grid up to date while people register attendance.
+ */
+async function syncInBackground() {
+    const isEditing = attendanceDialogVisible.value || incidentDialogVisible.value;
+
+    if (refreshing.value || isEditing || busyKey.value || document.hidden) {
+        return;
+    }
+
+    await refresh(true);
+}
+
+function startSync() {
+    stopSync();
+    syncTimer = window.setInterval(syncInBackground, SYNC_INTERVAL);
+}
+
+function stopSync() {
+    if (syncTimer !== null) {
+        window.clearInterval(syncTimer);
+        syncTimer = null;
+    }
+}
+
+function handleVisibilityChange() {
+    if (!document.hidden) {
+        syncInBackground();
+    }
+}
+
+/**
+ * Instant refresh when the header clock registers an entry, meal or exit.
+ */
+function handleAttendanceRegistered() {
+    refresh(true);
+}
+
+onMounted(() => {
+    startSync();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleVisibilityChange);
+    window.addEventListener('attendance:registered', handleAttendanceRegistered);
+});
+
+onBeforeUnmount(() => {
+    stopSync();
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.removeEventListener('focus', handleVisibilityChange);
+    window.removeEventListener('attendance:registered', handleAttendanceRegistered);
+});
+
+const syncLabel = computed(() => {
+    if (refreshing.value) {
+        return 'Sincronizando';
+    }
+
+    if (syncFailed.value) {
+        return 'Sin conexión';
+    }
+
+    const time = lastSyncAt.value
+        ? lastSyncAt.value.toLocaleTimeString('es-MX', {
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+          })
+        : '';
+
+    return time ? `En vivo · ${time}` : 'En vivo';
+});
+
 function openAttendance(employee, day) {
     editingRecord.value = day.record;
     attendancePreset.user_id = employee.id;
     attendancePreset.date = day.date;
+    attendanceConflict.value = day.incident ? incidentLabel(day.incident) : null;
     attendanceDialogVisible.value = true;
 }
 
@@ -298,6 +480,9 @@ function openIncident(employee, day, incident = null, preset = {}) {
     incidentPreset.date = day.date;
     incidentPreset.type = preset.type ?? 'retardo';
     incidentPreset.status = preset.status ?? 'pending';
+    incidentConflict.value = day.record
+        ? `Asistencia ${day.record.check_in ?? '—'} – ${day.record.check_out ?? 'sin salida'}`
+        : null;
     incidentDialogVisible.value = true;
 }
 
@@ -314,6 +499,12 @@ async function quickIncident(employee, day, command) {
 
     if (!preset) {
         return;
+    }
+
+    if (day.record || day.retardo) {
+        if (!(await confirmDayRecordsRemoval(day, preset.label))) {
+            return;
+        }
     }
 
     let minutes = null;
@@ -341,11 +532,64 @@ async function quickIncident(employee, day, command) {
         }
 
         await refresh();
-        ElMessage.success(`${preset.label}: incidencia registrada en el día.`);
+        ElMessage.success(response.data?.message ?? `${preset.label}: incidencia registrada en el día.`);
     } catch (error) {
         ElMessage.error('No se pudo conectar con el servidor.');
     } finally {
         busyKey.value = null;
+    }
+}
+
+/**
+ * Records that an absence would remove from the day: the attendance record and/or the retardo.
+ *
+ * @returns {{existing: string, removed: string}}
+ */
+function dayRecords(day) {
+    const existing = [];
+    const removed = [];
+
+    if (day.record) {
+        const range = day.record.check_in
+            ? `${day.record.check_in} – ${day.record.check_out ?? 'sin salida'}`
+            : 'sin horario';
+
+        existing.push(`un registro de asistencia (${range})`);
+        removed.push('el registro de asistencia');
+    }
+
+    if (day.retardo) {
+        existing.push(`un retardo de ${day.retardo.minutes_label ?? `${day.retardo.minutes} min`}`);
+        removed.push('el retardo');
+    }
+
+    return { existing: existing.join(' y '), removed: removed.join(' y ') };
+}
+
+/**
+ * The day holds attendance or an incident, never both: ask before replacing what exists.
+ */
+async function confirmDayRecordsRemoval(day, label) {
+    const records = dayRecords(day);
+
+    if (!records.existing) {
+        return true;
+    }
+
+    try {
+        await ElMessageBox.confirm(
+            `Ese día tiene ${records.existing}. Al agregar «${label}» se quitará ${records.removed} del día.`,
+            day.record ? 'Se quitará el registro de asistencia' : 'Se quitará el retardo',
+            {
+                confirmButtonText: 'Sí, continuar',
+                cancelButtonText: 'Cancelar',
+                type: 'warning',
+            },
+        );
+
+        return true;
+    } catch (error) {
+        return false;
     }
 }
 
@@ -389,7 +633,11 @@ async function addRetardo(employee, day) {
         }
 
         await refresh();
-        ElMessage.success(`Retardo de ${minutes} min registrado.`);
+        ElMessage.success(
+            minutes > toleranceMinutes.value
+                ? `Retardo de ${minutes} min registrado · fuera de la tolerancia de ${toleranceMinutes.value} min.`
+                : `Retardo de ${minutes} min registrado.`,
+        );
     } catch (error) {
         ElMessage.error('No se pudo conectar con el servidor.');
     } finally {
@@ -435,8 +683,11 @@ function handleCommand(command, employee, day) {
         case 'falta-justificada':
         case 'falta-injustificada':
         case 'vacaciones':
-        case 'incapacidad':
-        case 'permiso':
+        case 'descanso':
+        case 'permiso-con-goce':
+        case 'permiso-sin-goce':
+        case 'incapacidad-laboral':
+        case 'incapacidad-general':
             quickIncident(employee, day, command);
             break;
         case 'incident':
@@ -456,6 +707,7 @@ function handleCommand(command, employee, day) {
 
 function openNewIncident() {
     editingIncident.value = null;
+    incidentConflict.value = null;
     incidentPreset.user_id = props.users[0]?.id ?? null;
     incidentPreset.date = today.value;
     incidentPreset.type = 'retardo';
@@ -484,82 +736,199 @@ function openNewIncident() {
 
                 <p class="hero__meta">
                     {{ period.start_label }} — {{ period.end_label }}
-                    <span class="hero__dot">·</span>
-                    {{ period.days }} días
+                    <span class="hero__meta-days">
+                        <span class="hero__dot">·</span>
+                        {{ period.days }} días
+                    </span>
                 </p>
 
                 <div class="hero__facts">
                     <span class="fact">
-                        <el-icon :size="14"><Calendar /></el-icon>
+                        <el-icon :size="13"><Calendar /></el-icon>
                         Pago {{ period.payment_weekday?.toLowerCase() }} {{ period.payment_label }}
                     </span>
                     <span class="fact">
-                        <el-icon :size="14"><Timer /></el-icon>
+                        <el-icon :size="13"><Timer /></el-icon>
                         {{ period.is_open ? 'Cierra' : 'Cerró' }} {{ period.closes_label }}
                     </span>
-                    <span class="fact">
-                        <el-icon :size="14"><Clock /></el-icon>
-                        {{ summaryState.worked_label }} trabajadas · {{ summaryState.overtime_label }} extra
+                    <span class="fact fact--wide">
+                        <el-icon :size="13"><Clock /></el-icon>
+                        {{ summaryState.worked_label }} trabajadas · {{ summaryState.overtime_label }} extra ·
+                        tolerancia {{ settings.tolerance_label }}
                     </span>
                 </div>
             </div>
-
-            <div class="hero__actions">
-                <el-button type="primary" :icon="Plus" @click="openNewIncident">
-                    Nueva incidencia
-                </el-button>
-            </div>
         </section>
 
-        <section class="summary">
-            <div class="summary__card">
-                <span class="summary__icon summary__icon--indigo"><el-icon><Calendar /></el-icon></span>
-                <div>
-                    <p class="summary__value">{{ summaryState.attendance_count }}</p>
-                    <p class="summary__label">Registros de asistencia</p>
-                </div>
-            </div>
+        <div class="stats">
+            <button
+                type="button"
+                class="stats__toggle"
+                :aria-expanded="summaryOpen"
+                :aria-label="summaryOpen ? 'Ocultar resumen del periodo' : 'Ver resumen del periodo'"
+                @click="summaryOpen = !summaryOpen"
+            >
+                <span class="stats__chips">
+                    <span class="stats__chip">
+                        <strong>{{ summaryState.attendance_count }}</strong>
+                        {{ summaryState.attendance_count === 1 ? 'registro' : 'registros' }}
+                    </span>
+                    <span class="stats__chip">
+                        <strong>{{ summaryState.incidents_count }}</strong>
+                        {{ summaryState.incidents_count === 1 ? 'incidencia' : 'incidencias' }}
+                    </span>
+                </span>
 
-            <div class="summary__card">
-                <span class="summary__icon summary__icon--emerald"><el-icon><Clock /></el-icon></span>
-                <div>
-                    <p class="summary__value">{{ summaryState.worked_label }}</p>
-                    <p class="summary__label">Tiempo trabajado</p>
-                </div>
-            </div>
+                <span class="stats__more">
+                    <span class="stats__more-text">{{ summaryOpen ? 'Ocultar' : 'Ver más' }}</span>
+                    <el-icon :size="12" class="stats__chevron" :class="{ 'stats__chevron--open': summaryOpen }">
+                        <ArrowDown />
+                    </el-icon>
+                </span>
+            </button>
 
-            <div class="summary__card">
-                <span class="summary__icon summary__icon--violet"><el-icon><Timer /></el-icon></span>
-                <div>
-                    <p class="summary__value">{{ summaryState.overtime_label }}</p>
-                    <p class="summary__label">Tiempo extra</p>
+            <section class="summary" :class="{ 'summary--open': summaryOpen }">
+                <div class="summary__card">
+                    <span class="summary__icon summary__icon--indigo"><el-icon><Calendar /></el-icon></span>
+                    <div>
+                        <p class="summary__value">{{ summaryState.attendance_count }}</p>
+                        <p class="summary__label">Asistencias</p>
+                    </div>
                 </div>
-            </div>
 
-            <div class="summary__card">
-                <span class="summary__icon summary__icon--amber"><el-icon><Warning /></el-icon></span>
-                <div>
-                    <p class="summary__value">{{ summaryState.incidents_count }}</p>
-                    <p class="summary__label">
-                        Incidencias · {{ summaryState.retardos_count }}
-                        {{ summaryState.retardos_count === 1 ? 'retardo' : 'retardos' }}
-                    </p>
+                <div class="summary__card">
+                    <span class="summary__icon summary__icon--emerald"><el-icon><Clock /></el-icon></span>
+                    <div>
+                        <p class="summary__value">{{ summaryState.worked_label }}</p>
+                        <p class="summary__label">Trabajado</p>
+                    </div>
                 </div>
-            </div>
-        </section>
+
+                <div class="summary__card">
+                    <span class="summary__icon summary__icon--violet"><el-icon><Timer /></el-icon></span>
+                    <div>
+                        <p class="summary__value">{{ summaryState.overtime_label }}</p>
+                        <p class="summary__label">Extra</p>
+                    </div>
+                </div>
+
+                <div class="summary__card">
+                    <span class="summary__icon summary__icon--amber"><el-icon><Warning /></el-icon></span>
+                    <div>
+                        <p class="summary__value">{{ summaryState.incidents_count }}</p>
+                        <p class="summary__label">
+                            Incidencias · {{ summaryState.retardos_count }}
+                            {{ summaryState.retardos_count === 1 ? 'retardo' : 'retardos' }}
+                        </p>
+                        <p v-if="summaryState.retardos_over_tolerance" class="summary__note">
+                            {{ summaryState.retardos_over_tolerance }} fuera de tolerancia
+                        </p>
+                    </div>
+                </div>
+            </section>
+        </div>
 
         <div class="toolbar">
             <el-input
                 v-model="search"
                 class="toolbar__search"
-                placeholder="Buscar empleado por nombre, número o puesto"
+                placeholder="Buscar empleado"
                 clearable
                 :prefix-icon="Search"
             />
 
-            <el-button :icon="Refresh" :loading="refreshing" @click="refresh(false)">
-                Actualizar
-            </el-button>
+            <div class="toolbar__filters">
+                <el-popover
+                    trigger="click"
+                    placement="bottom-start"
+                    width="min(300px, calc(100vw - 24px))"
+                    popper-class="days-popper"
+                >
+                    <template #reference>
+                        <button
+                            type="button"
+                            class="filter-btn"
+                            :class="{ 'filter-btn--active': !allDatesSelected }"
+                            :aria-label="`Filtrar días: ${dayFilterLabel}`"
+                        >
+                            <el-icon :size="14"><Calendar /></el-icon>
+                            <span class="filter-btn__label">{{ dayFilterLabel }}</span>
+                            <el-icon :size="11" class="filter-btn__chevron"><ArrowDown /></el-icon>
+                        </button>
+                    </template>
+
+                    <div class="days-panel">
+                        <div class="days-panel__head">
+                            <p class="days-panel__title">Días del periodo</p>
+                            <button
+                                type="button"
+                                class="days-panel__all"
+                                :disabled="allDatesSelected"
+                                @click="selectAllDates"
+                            >
+                                Todos
+                            </button>
+                        </div>
+
+                        <div class="days-panel__grid">
+                            <button
+                                v-for="day in days"
+                                :key="day.date"
+                                type="button"
+                                class="day-chip"
+                                :class="{
+                                    'day-chip--active': selectedDates.includes(day.date),
+                                    'day-chip--today': day.is_today,
+                                }"
+                                :aria-pressed="selectedDates.includes(day.date)"
+                                @click="toggleDate(day.date)"
+                            >
+                                <span class="day-chip__weekday">{{ day.weekday_short }}</span>
+                                <span class="day-chip__number">{{ day.day_number }}</span>
+                            </button>
+                        </div>
+
+                        <label class="days-panel__switch">
+                            <el-switch v-model="onlyWithActivity" size="small" />
+                            Solo con actividad
+                        </label>
+
+                        <p class="days-panel__hint">
+                            Mostrando {{ selectedDates.length }} de {{ days.length }} días.
+                        </p>
+                    </div>
+                </el-popover>
+
+                <a
+                    class="toolbar__prenomina"
+                    :href="prenominaUrl"
+                    target="_blank"
+                    rel="noopener"
+                    title="Abrir la prenómina para imprimir o guardar en PDF"
+                >
+                    <el-icon :size="14"><Printer /></el-icon>
+                    <span class="btn-label btn-label--full">Prenómina</span>
+                    <span class="btn-label btn-label--short">PDF</span>
+                </a>
+            </div>
+
+            <div class="toolbar__actions">
+                <span
+                    class="sync"
+                    :class="{ 'sync--busy': refreshing, 'sync--error': syncFailed }"
+                    :title="`Los datos se actualizan solos cada ${SYNC_INTERVAL / 1000} segundos`"
+                    role="status"
+                    aria-live="polite"
+                >
+                    <span class="sync__dot"></span>
+                    <span class="sync__label">{{ syncLabel }}</span>
+                </span>
+
+                <el-button type="primary" :icon="Plus" @click="openNewIncident">
+                    <span class="btn-label btn-label--full">Nueva incidencia</span>
+                    <span class="btn-label btn-label--short">Incidencia</span>
+                </el-button>
+            </div>
         </div>
 
         <div v-if="employeeRows.length" class="employees">
@@ -589,8 +958,6 @@ function openNewIncident() {
                         <span>{{ row.totals.incidents }} {{ row.totals.incidents === 1 ? 'incidencia' : 'incidencias' }}</span>
                     </div>
                 </header>
-
-                <p class="employee__hint">Desliza la tabla para ver todos los días.</p>
 
                 <div class="employee__scroll">
                     <div class="grid">
@@ -623,18 +990,23 @@ function openNewIncident() {
                             <template v-if="day.incident">
                                 <span class="cell cell--band" :class="`band--${tone(day.incident)}`">
                                     <span class="band__label">{{ incidentLabel(day.incident) }}</span>
-                                    <span class="band__hint">
-                                        {{ day.incident.minutes_label ? `+${day.incident.minutes_label}` : 'Todo el día' }}
-                                        <template v-if="day.incident.reason"> · {{ day.incident.reason }}</template>
+                                    <span v-if="day.incident.reason" class="band__hint">
+                                        {{ day.incident.reason }}
                                     </span>
                                 </span>
                             </template>
 
                             <template v-else>
                                 <span class="cell cell--time">
-                                    {{ day.record?.check_in ?? '—' }}
-                                    <small v-if="day.retardo" class="cell__tag">
-                                        +{{ day.retardo.minutes_label }}
+                                    <template v-if="day.record?.check_in">{{ day.record.check_in }}</template>
+                                    <template v-else-if="!day.late">—</template>
+                                    <small
+                                        v-if="day.late"
+                                        class="cell__tag"
+                                        :class="{ 'cell__tag--over': day.late.exceeds }"
+                                        :title="lateTitle(day.late)"
+                                    >
+                                        +{{ day.late.label }}
                                     </small>
                                 </span>
 
@@ -653,9 +1025,30 @@ function openNewIncident() {
                                     <template v-else>—</template>
                                 </span>
 
-                                <span class="cell">
+                                <span class="cell cell--status">
                                     <span class="pill" :class="`pill--${dayStatus(day).tone}`">
                                         {{ dayStatus(day).label }}
+                                    </span>
+                                </span>
+
+                                <span v-if="day.record || day.late" class="cell cell--info">
+                                    <template v-if="day.record">
+                                        <span class="cell--info-times">
+                                            {{ day.record.check_in ?? '—' }} – {{ day.record.check_out ?? '—' }}
+                                        </span>
+                                        <span v-if="day.record.worked_label" class="cell--info-worked">
+                                            {{ day.record.worked_label }}
+                                        </span>
+                                        <span v-if="day.record.has_overtime" class="cell__extra">
+                                            +{{ day.record.overtime_label }}
+                                        </span>
+                                    </template>
+                                    <span
+                                        v-if="day.late"
+                                        class="cell__tag"
+                                        :class="{ 'cell__tag--over': day.late.exceeds }"
+                                    >
+                                        {{ day.late.label }} de retardo
                                     </span>
                                 </span>
                             </template>
@@ -682,10 +1075,14 @@ function openNewIncident() {
                                                 {{ day.record ? 'Editar asistencia' : 'Registrar asistencia' }}
                                             </el-dropdown-item>
 
-                                            <el-dropdown-item v-if="!day.retardo" command="retardo" :icon="Timer">
+                                            <el-dropdown-item
+                                                v-if="!day.retardo && !day.incident"
+                                                command="retardo"
+                                                :icon="Timer"
+                                            >
                                                 Agregar retardo
                                             </el-dropdown-item>
-                                            <el-dropdown-item v-else command="remove-retardo" :icon="Delete">
+                                            <el-dropdown-item v-else-if="day.retardo" command="remove-retardo" :icon="Delete">
                                                 Quitar retardo
                                             </el-dropdown-item>
 
@@ -703,11 +1100,20 @@ function openNewIncident() {
                                             <el-dropdown-item v-if="!day.incident" command="vacaciones">
                                                 Vacaciones
                                             </el-dropdown-item>
-                                            <el-dropdown-item v-if="!day.incident" command="incapacidad">
-                                                Incapacidad
+                                            <el-dropdown-item v-if="!day.incident" command="descanso">
+                                                Día de descanso
                                             </el-dropdown-item>
-                                            <el-dropdown-item v-if="!day.incident" command="permiso">
-                                                Permiso
+                                            <el-dropdown-item v-if="!day.incident" command="permiso-con-goce">
+                                                Permiso con goce
+                                            </el-dropdown-item>
+                                            <el-dropdown-item v-if="!day.incident" command="permiso-sin-goce">
+                                                Permiso sin goce
+                                            </el-dropdown-item>
+                                            <el-dropdown-item v-if="!day.incident" command="incapacidad-laboral">
+                                                Incapacidad laboral
+                                            </el-dropdown-item>
+                                            <el-dropdown-item v-if="!day.incident" command="incapacidad-general">
+                                                Incapacidad general
                                             </el-dropdown-item>
 
                                             <el-dropdown-item v-if="!day.incident" command="incident" :icon="ChatDotRound">
@@ -730,7 +1136,7 @@ function openNewIncident() {
             </article>
         </div>
 
-        <el-empty v-else :image-size="90" description="No hay empleados que coincidan con la búsqueda." />
+        <el-empty v-else :image-size="90" :description="emptyDescription" />
 
         <AttendanceFormDialog
             v-model="attendanceDialogVisible"
@@ -739,6 +1145,7 @@ function openNewIncident() {
             :statuses="attendanceStatuses"
             :default-date="attendancePreset.date"
             :default-user-id="attendancePreset.user_id"
+            :conflict-label="attendanceConflict"
             :store-url="urls.attendanceStore"
             @saved="(payload) => handleSaved(payload?.message ?? 'Registro de asistencia guardado.')"
         />
@@ -753,6 +1160,7 @@ function openNewIncident() {
             :preset-status="incidentPreset.status"
             :default-date="incidentPreset.date"
             :default-user-id="incidentPreset.user_id"
+            :conflict-label="incidentConflict"
             :store-url="urls.incidentStore"
             @saved="(payload) => handleSaved(payload?.message ?? 'Incidencia guardada.')"
         />
@@ -874,6 +1282,10 @@ function openNewIncident() {
     color: rgba(255, 255, 255, 0.45);
 }
 
+.hero__meta-days {
+    white-space: nowrap;
+}
+
 .hero__facts {
     display: flex;
     flex-wrap: wrap;
@@ -894,9 +1306,10 @@ function openNewIncident() {
 
 .hero__actions {
     position: relative;
+    flex-shrink: 0;
 }
 
-.hero :deep(.el-button--primary) {
+.hero__actions :deep(.el-button--primary) {
     --el-button-bg-color: #ffffff;
     --el-button-border-color: #ffffff;
     --el-button-text-color: #3730a3;
@@ -907,10 +1320,71 @@ function openNewIncident() {
 }
 
 /* Resumen */
+.stats {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.stats__toggle {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid #e6eaf2;
+    border-radius: 14px;
+    background: #fff;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: 0 14px 26px -28px rgba(15, 23, 42, 0.5);
+}
+
+.stats__chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.stats__chip {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #eef2ff;
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: #3730a3;
+    white-space: nowrap;
+}
+
+.stats__chip strong {
+    font-weight: 700;
+}
+
+.stats__more {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    font-size: 0.68rem;
+    font-weight: 650;
+    color: #64748b;
+}
+
+.stats__chevron {
+    transition: transform 0.18s ease;
+}
+
+.stats__chevron--open {
+    transform: rotate(180deg);
+}
+
 .summary {
     display: grid;
     gap: 12px;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .summary__card {
@@ -967,6 +1441,13 @@ function openNewIncident() {
     color: #64748b;
 }
 
+.summary__note {
+    margin: 2px 0 0;
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: #be123c;
+}
+
 /* Toolbar */
 .toolbar {
     display: flex;
@@ -976,7 +1457,249 @@ function openNewIncident() {
 }
 
 .toolbar__search {
-    width: min(360px, 100%);
+    width: min(300px, 100%);
+}
+
+.toolbar__actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+}
+
+.toolbar__filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sync {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #047857;
+    white-space: nowrap;
+}
+
+.sync__dot {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: #10b981;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6);
+    animation: sync-pulse 2.4s ease-out infinite;
+}
+
+.sync--busy {
+    background: #eef2ff;
+    color: #4338ca;
+}
+
+.sync--busy .sync__dot {
+    background: #6366f1;
+    box-shadow: none;
+    animation: sync-blink 1s ease-in-out infinite;
+}
+
+.sync--error {
+    background: #fff1f2;
+    color: #be123c;
+}
+
+.sync--error .sync__dot {
+    background: #f43f5e;
+    box-shadow: none;
+    animation: none;
+}
+
+@keyframes sync-pulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+    }
+
+    70% {
+        box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+    }
+
+    100% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+    }
+}
+
+@keyframes sync-blink {
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.35;
+    }
+}
+
+.filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 11px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.filter-btn:hover {
+    border-color: #c7d2fe;
+    color: #4338ca;
+}
+
+.filter-btn--active {
+    border-color: #c7d2fe;
+    background: #eef2ff;
+    color: #4338ca;
+}
+
+.filter-btn__chevron {
+    color: #94a3b8;
+}
+
+.toolbar__prenomina {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border: 1px solid #c7d2fe;
+    border-radius: 10px;
+    background: #eef2ff;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #4338ca;
+    text-decoration: none;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.toolbar__prenomina:hover {
+    border-color: #a5b4fc;
+    background: #e0e7ff;
+}
+
+/* Panel de días */
+.days-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.days-panel__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.days-panel__title {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 650;
+    color: #0f172a;
+}
+
+.days-panel__all {
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #4f46e5;
+    cursor: pointer;
+}
+
+.days-panel__all:disabled {
+    color: #cbd5e1;
+    cursor: default;
+}
+
+.days-panel__grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.day-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    padding: 5px 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    background: #fff;
+    font: inherit;
+    color: #64748b;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.day-chip__weekday {
+    font-size: 0.56rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.day-chip__number {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #334155;
+}
+
+.day-chip:hover {
+    border-color: #c7d2fe;
+}
+
+.day-chip--active {
+    border-color: #6366f1;
+    background: #6366f1;
+    color: #e0e7ff;
+}
+
+.day-chip--active .day-chip__number {
+    color: #fff;
+}
+
+.day-chip--today:not(.day-chip--active) {
+    border-color: #fbbf24;
+}
+
+.days-panel__switch {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: #475569;
+    cursor: pointer;
+}
+
+.days-panel__hint {
+    margin: 0;
+    font-size: 0.68rem;
+    color: #94a3b8;
+}
+
+.btn-label--short {
+    display: none;
 }
 
 /* Empleados */
@@ -1063,11 +1786,8 @@ function openNewIncident() {
     overflow-x: auto;
 }
 
-.employee__hint {
+.cell--info {
     display: none;
-    padding: 0 14px 8px;
-    font-size: 0.7rem;
-    color: #94a3b8;
 }
 
 .grid {
@@ -1161,6 +1881,11 @@ function openNewIncident() {
     color: #92400e;
 }
 
+.cell__tag--over {
+    background: #ffe4e6;
+    color: #9f1239;
+}
+
 .cell__extra {
     padding: 1px 7px;
     border-radius: 999px;
@@ -1173,12 +1898,15 @@ function openNewIncident() {
 .cell--band {
     grid-column: 2 / 8;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
+    gap: 2px 8px;
     padding: 7px 12px;
     border-radius: 10px;
     font-size: 0.78rem;
     font-weight: 600;
+    text-align: center;
 }
 
 .band__label {
@@ -1192,6 +1920,7 @@ function openNewIncident() {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    max-width: 100%;
 }
 
 .band--amber {
@@ -1212,6 +1941,21 @@ function openNewIncident() {
 .band--sky {
     background: #e0f2fe;
     color: #075985;
+}
+
+.band--orange {
+    background: #ffedd5;
+    color: #9a3412;
+}
+
+.band--teal {
+    background: #ccfbf1;
+    color: #115e59;
+}
+
+.band--emerald {
+    background: #d1fae5;
+    color: #065f46;
 }
 
 .band--slate {
@@ -1254,6 +1998,16 @@ function openNewIncident() {
     color: #075985;
 }
 
+.pill--orange {
+    background: #ffedd5;
+    color: #9a3412;
+}
+
+.pill--teal {
+    background: #ccfbf1;
+    color: #115e59;
+}
+
 .pill--slate {
     background: #f1f5f9;
     color: #64748b;
@@ -1290,29 +2044,291 @@ function openNewIncident() {
     box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
 }
 
+@media (max-width: 900px) {
+    .summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 640px) {
+    .period-detail {
+        gap: 12px;
+    }
+
+    .back {
+        font-size: 0.72rem;
+    }
+
     .hero {
-        padding: 18px;
+        gap: 0;
+        padding: 14px 16px;
+        border-radius: 16px;
+    }
+
+    .hero__eyebrow {
+        font-size: 0.62rem;
+    }
+
+    .hero__chip {
+        padding: 1px 7px;
+        font-size: 0.6rem;
     }
 
     .hero__title {
-        font-size: 1.3rem;
+        margin-top: 4px;
+        font-size: 1.02rem;
+        line-height: 1.3;
     }
 
-    .hero__actions :deep(.el-button) {
+    .hero__meta {
+        margin-top: 2px;
+        font-size: 0.72rem;
+    }
+
+    .hero__facts {
+        gap: 5px;
+        margin-top: 8px;
+    }
+
+    .fact {
+        gap: 4px;
+        padding: 3px 8px;
+        font-size: 0.64rem;
+    }
+
+    .fact--wide {
+        display: none;
+    }
+
+    .stats__toggle {
+        display: flex;
+        padding: 8px 10px;
+    }
+
+    .stats__chip {
+        padding: 2px 7px;
+        font-size: 0.64rem;
+    }
+
+    .stats__more {
+        font-size: 0.64rem;
+    }
+
+    .summary {
+        display: none;
+        gap: 8px;
+    }
+
+    .summary.summary--open {
+        display: grid;
+    }
+
+    .summary__card {
+        gap: 8px;
+        padding: 10px;
+        border-radius: 12px;
+    }
+
+    .summary__icon {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+    }
+
+    .summary__icon :deep(.el-icon) {
+        font-size: 15px;
+    }
+
+    .summary__value {
+        font-size: 0.86rem;
+        white-space: nowrap;
+    }
+
+    .summary__label {
+        font-size: 0.63rem;
+        line-height: 1.25;
+    }
+
+    .toolbar {
+        gap: 8px;
+    }
+
+    .toolbar__search {
         width: 100%;
+    }
+
+    .toolbar__filters {
+        width: 100%;
+        gap: 8px;
+    }
+
+    .filter-btn {
+        flex: 1 1 auto;
+        justify-content: center;
+        min-width: 0;
+        padding: 7px 9px;
+        font-size: 0.74rem;
+    }
+
+    .filter-btn__label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .toolbar__prenomina {
+        flex: 0 0 auto;
+        padding: 7px 10px;
+        font-size: 0.74rem;
+    }
+
+    .toolbar__actions {
+        width: 100%;
+        gap: 8px;
+    }
+
+    .sync {
+        padding: 4px 8px;
+        font-size: 0.64rem;
+    }
+
+    .toolbar__actions :deep(.el-button) {
+        flex: 1 1 auto;
+        min-width: 0;
+        margin-left: 0;
+        padding: 8px 10px;
+        font-size: 0.82rem;
+    }
+
+    .btn-label--full {
+        display: none;
+    }
+
+    .btn-label--short {
+        display: inline;
     }
 
     .employee__head {
         flex-wrap: wrap;
+        gap: 10px;
+        padding: 12px;
     }
 
     .employee__totals {
         width: 100%;
+        gap: 5px;
+        font-size: 0.64rem;
     }
 
-    .employee__hint {
-        display: block;
+    .employee__totals span {
+        padding: 2px 7px;
+    }
+
+    .employee {
+        border-radius: 14px;
+    }
+
+    /* Cada día como tarjeta compacta, sin scroll horizontal */
+    .employee__scroll {
+        overflow-x: visible;
+    }
+
+    .grid {
+        min-width: 0;
+    }
+
+    .grid__head {
+        display: none;
+    }
+
+    .grid__row {
+        grid-template-columns: auto 1fr auto;
+        grid-template-areas:
+            'date status actions'
+            'info info info';
+        gap: 6px 8px;
+        padding: 9px 12px;
+    }
+
+    .cell--date {
+        grid-area: date;
+    }
+
+    .cell--date strong {
+        font-size: 0.8rem;
+    }
+
+    .cell--date small {
+        font-size: 0.62rem;
+    }
+
+    .cell--status {
+        grid-area: status;
+        justify-self: start;
+    }
+
+    .cell--actions {
+        grid-area: actions;
+    }
+
+    .cell--time {
+        display: none;
+    }
+
+    .cell--band {
+        grid-area: info;
+        grid-column: auto;
+        justify-content: center;
+        gap: 2px 8px;
+        padding: 5px 9px;
+        font-size: 0.72rem;
+    }
+
+    .band__hint {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+    }
+
+    .cell--info {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        grid-area: info;
+        font-size: 0.72rem;
+        font-variant-numeric: tabular-nums;
+        color: #64748b;
+    }
+
+    .cell--info-times {
+        font-weight: 600;
+        color: #334155;
+    }
+
+    .cell--info-worked {
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: #f1f5f9;
+        font-size: 0.66rem;
+        font-weight: 600;
+        color: #475569;
+    }
+
+    .cell--info .cell__tag {
+        margin-left: 0;
+        font-size: 0.66rem;
+    }
+
+    .pill {
+        font-size: 0.64rem;
+        padding: 1px 7px;
+    }
+}
+
+@media (max-width: 400px) {
+    .stats__more-text {
+        display: none;
     }
 }
 </style>

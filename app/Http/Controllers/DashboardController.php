@@ -67,9 +67,11 @@ class DashboardController extends Controller
                 'retardoMinutesLabel' => $this->durationLabel($retardoMinutes),
                 'faltas' => $periodIncidents->where('type', Incident::TYPE_FALTA)->count(),
                 'permisos' => $periodIncidents->whereIn('type', [
-                    Incident::TYPE_PERMISO,
+                    Incident::TYPE_PERMISO_CON_GOCE,
+                    Incident::TYPE_PERMISO_SIN_GOCE,
                     Incident::TYPE_VACACIONES,
-                    Incident::TYPE_INCAPACIDAD,
+                    Incident::TYPE_INCAPACIDAD_LABORAL,
+                    Incident::TYPE_INCAPACIDAD_GENERAL,
                 ])->count(),
                 'pendientes' => $periodIncidents->where('status', Incident::STATUS_PENDING)->count(),
             ],

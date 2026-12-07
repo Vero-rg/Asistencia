@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
+import { WarningFilled } from '@element-plus/icons-vue';
 
 import { errorMessage, fieldErrors, sendJson } from './api';
 
@@ -39,6 +40,10 @@ const props = defineProps({
     },
     defaultUserId: {
         type: [Number, String],
+        default: null,
+    },
+    conflictLabel: {
+        type: String,
         default: null,
     },
     storeUrl: {
@@ -170,6 +175,14 @@ async function submit() {
             class="incident-form"
             @submit.prevent="submit"
         >
+            <p v-if="conflictLabel && !isRetardo" class="conflict">
+                <el-icon :size="14"><WarningFilled /></el-icon>
+                <span>
+                    Ese día tiene un registro de asistencia ({{ conflictLabel }}). Al guardar la incidencia se
+                    quitará el registro de asistencia.
+                </span>
+            </p>
+
             <el-form-item label="Empleado" prop="user_id" :error="serverErrors.user_id">
                 <el-select
                     v-model="form.user_id"
@@ -268,6 +281,25 @@ async function submit() {
 </template>
 
 <style scoped>
+.conflict {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    margin: 0 0 14px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: #fff7ed;
+    font-size: 0.76rem;
+    line-height: 1.35;
+    color: #9a3412;
+    box-shadow: inset 0 0 0 1px #fed7aa;
+}
+
+.conflict :deep(.el-icon) {
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+
 .form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

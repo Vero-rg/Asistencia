@@ -53,15 +53,13 @@ class ModulePagesTest extends TestCase
         $props = json_decode(html_entity_decode($matches[1], ENT_QUOTES), associative: true);
 
         $this->assertIsArray($props);
-        $this->assertSame(route('users.store'), $props['storeUrl']);
+        $this->assertSame(route('users.create'), $props['createUrl']);
         $this->assertTrue(
             collect($props['users'])->contains(fn (array $row) => $row['name'] === 'Administrador de pruebas'),
         );
         $this->assertContains('update_url', array_keys($props['users'][0]));
         $this->assertContains('show_url', array_keys($props['users'][0]));
-        $this->assertArrayHasKey('editUserId', $props);
-        $this->assertArrayHasKey('roles', $props);
-        $this->assertArrayHasKey('schedules', $props);
+        $this->assertContains('edit_url', array_keys($props['users'][0]));
     }
 
     public function test_sidebar_links_to_every_module(): void

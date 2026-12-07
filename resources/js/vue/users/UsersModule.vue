@@ -1,14 +1,16 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
+    ArrowDown,
+    ArrowUp,
     CaretBottom,
     CaretTop,
     CircleCheck,
     Clock,
-    CopyDocument,
     Delete,
     EditPen,
+    Filter,
     Key,
     MoreFilled,
     Plus,
@@ -18,7 +20,6 @@ import {
     View,
 } from '@element-plus/icons-vue';
 
-import UserFormDialog from './UserFormDialog.vue';
 import { errorMessage, sendDelete } from './api';
 
 const props = defineProps({
@@ -26,21 +27,9 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
-    roles: {
-        type: Array,
-        default: () => [],
-    },
-    schedules: {
-        type: Array,
-        default: () => [],
-    },
-    storeUrl: {
+    createUrl: {
         type: String,
-        required: true,
-    },
-    editUserId: {
-        type: Number,
-        default: null,
+        default: '',
     },
 });
 
@@ -53,12 +42,19 @@ const pageSize = ref(10);
 const listRef = ref(null);
 const sortKey = ref('name');
 const sortDirection = ref('asc');
-const formVisible = ref(false);
-const editingUser = ref(null);
 const deletingId = ref(null);
-const passwordVisible = ref(false);
-const generatedPassword = ref('');
-const generatedFor = ref('');
+
+const roleOptions = computed(() => {
+    const map = new Map();
+
+    rows.value.forEach((user) => {
+        if (user.role_id && user.role_name) {
+            map.set(user.role_id, user.role_name);
+        }
+    });
+
+    return [...map.entries()].map(([value, label]) => ({ value, label }));
+});
 
 const hasRoleFilter = computed(
     () => roleFilter.value !== '' && roleFilter.value !== null && roleFilter.value !== undefined,
@@ -218,6 +214,7 @@ const stats = computed(() => [
     {
         key: 'total',
         label: 'Usuarios registrados',
+        shortLabel: 'Usuarios',
         value: rows.value.length,
         icon: UserFilled,
         tone: 'indigo',
@@ -225,6 +222,7 @@ const stats = computed(() => [
     {
         key: 'active',
         label: 'Activos',
+        shortLabel: 'Activos',
         value: rows.value.filter((user) => user.status === 'active').length,
         icon: CircleCheck,
         tone: 'emerald',
@@ -232,6 +230,7 @@ const stats = computed(() => [
     {
         key: 'access',
         label: 'Con acceso al sistema',
+        shortLabel: 'Con acceso',
         value: rows.value.filter((user) => user.has_system_access).length,
         icon: Key,
         tone: 'amber',
@@ -239,22 +238,34 @@ const stats = computed(() => [
     {
         key: 'schedule',
         label: 'Sin horario asignado',
+        shortLabel: 'Sin horario',
         value: rows.value.filter((user) => !user.schedule_id).length,
         icon: Clock,
         tone: 'violet',
     },
 ]);
 
+const statsOpen = ref(false);
+const filtersOpen = ref(false);
+
+const activeFiltersCount = computed(() => (statusFilter.value ? 1 : 0) + (roleFilter.value ? 1 : 0));
+
 const hasFilters = computed(() => Boolean(search.value || statusFilter.value || hasRoleFilter.value));
 
+/**
+ * The creation flow lives on its own page instead of a dialog.
+ */
 function openCreate() {
-    editingUser.value = null;
-    formVisible.value = true;
+    if (props.createUrl) {
+        window.location.assign(props.createUrl);
+    }
 }
 
+/**
+ * Editing also has a dedicated page so it matches the creation form.
+ */
 function openEdit(user) {
-    editingUser.value = user;
-    formVisible.value = true;
+    window.location.assign(user.edit_url);
 }
 
 /**
@@ -277,44 +288,6 @@ function handleRowAction(command, user) {
 
     if (command === 'delete') {
         confirmDelete(user);
-    }
-}
-
-/**
- * Open the edit dialog when the page is loaded from "?editar=ID".
- */
-onMounted(() => {
-    if (!props.editUserId) {
-        return;
-    }
-
-    const user = rows.value.find((row) => row.id === props.editUserId);
-
-    if (user) {
-        openEdit(user);
-    }
-});
-
-function handleSaved(payload) {
-    const saved = payload?.user;
-
-    if (saved) {
-        const index = rows.value.findIndex((row) => row.id === saved.id);
-
-        if (index === -1) {
-            rows.value = [saved, ...rows.value];
-        } else {
-            rows.value.splice(index, 1, saved);
-        }
-    }
-
-    formVisible.value = false;
-    ElMessage.success(payload?.message ?? 'Cambios guardados.');
-
-    if (payload?.generated_password) {
-        generatedPassword.value = payload.generated_password;
-        generatedFor.value = `${saved?.name ?? ''} · ${saved?.email ?? ''}`;
-        passwordVisible.value = true;
     }
 }
 
@@ -352,20 +325,32 @@ async function confirmDelete(user) {
         deletingId.value = null;
     }
 }
-
-async function copyPassword() {
-    try {
-        await navigator.clipboard.writeText(generatedPassword.value);
-        ElMessage.success('Contraseña copiada al portapapeles.');
-    } catch (error) {
-        ElMessage.warning('Copia la contraseña manualmente.');
-    }
-}
 </script>
 
 <template>
     <div class="users-module">
-        <div class="stats-grid">
+        <button
+            type="button"
+            class="stats-summary"
+            :aria-expanded="statsOpen"
+            @click="statsOpen = !statsOpen"
+        >
+            <span class="stats-summary__chips">
+                <span v-for="stat in stats" :key="stat.key" class="stats-summary__chip">
+                    <strong>{{ stat.value }}</strong>
+                    {{ stat.shortLabel }}
+                </span>
+            </span>
+            <span class="stats-summary__toggle">
+                <span class="stats-summary__toggle-text">{{ statsOpen ? 'Ocultar' : 'Resumen' }}</span>
+                <el-icon :size="11">
+                    <ArrowUp v-if="statsOpen" />
+                    <ArrowDown v-else />
+                </el-icon>
+            </span>
+        </button>
+
+        <div class="stats-grid" :class="{ 'is-open': statsOpen }">
             <div v-for="stat in stats" :key="stat.key" class="stat-card" :class="`stat-card--${stat.tone}`">
                 <span class="stat-card__icon">
                     <el-icon :size="20"><component :is="stat.icon" /></el-icon>
@@ -387,19 +372,42 @@ async function copyPassword() {
                     :prefix-icon="Search"
                 />
 
-                <el-select v-model="statusFilter" class="toolbar__filter" placeholder="Todos los estatus" clearable>
-                    <el-option label="Activos" value="active" />
-                    <el-option label="Inactivos" value="inactive" />
-                </el-select>
+                <button
+                    type="button"
+                    class="filters-toggle"
+                    :class="{ 'is-active': activeFiltersCount > 0 }"
+                    :aria-expanded="filtersOpen"
+                    @click="filtersOpen = !filtersOpen"
+                >
+                    <el-icon :size="13"><Filter /></el-icon>
+                    Filtros
+                    <span v-if="activeFiltersCount" class="filters-toggle__count">{{ activeFiltersCount }}</span>
+                    <el-icon :size="11">
+                        <ArrowUp v-if="filtersOpen" />
+                        <ArrowDown v-else />
+                    </el-icon>
+                </button>
 
-                <el-select v-model="roleFilter" class="toolbar__filter" placeholder="Todos los roles" clearable>
-                    <el-option
-                        v-for="role in roles"
-                        :key="role.value"
-                        :label="role.label"
-                        :value="role.value"
-                    />
-                </el-select>
+                <div class="toolbar__filters" :class="{ 'is-open': filtersOpen }">
+                    <el-select
+                        v-model="statusFilter"
+                        class="toolbar__filter"
+                        placeholder="Todos los estatus"
+                        clearable
+                    >
+                        <el-option label="Activos" value="active" />
+                        <el-option label="Inactivos" value="inactive" />
+                    </el-select>
+
+                    <el-select v-model="roleFilter" class="toolbar__filter" placeholder="Todos los roles" clearable>
+                        <el-option
+                            v-for="role in roleOptions"
+                            :key="role.value"
+                            :label="role.label"
+                            :value="role.value"
+                        />
+                    </el-select>
+                </div>
 
                 <div class="toolbar__actions">
                     <el-button type="primary" :icon="Plus" @click="openCreate">Nuevo usuario</el-button>
@@ -419,9 +427,12 @@ async function copyPassword() {
                 <el-button
                     class="sort-bar__direction"
                     :icon="sortDirection === 'asc' ? CaretTop : CaretBottom"
+                    :aria-label="sortDirection === 'asc' ? 'Orden ascendente' : 'Orden descendente'"
                     @click="sortDirection = sortDirection === 'asc' ? 'desc' : 'asc'"
                 >
-                    {{ sortDirection === 'asc' ? 'Ascendente' : 'Descendente' }}
+                    <span class="sort-bar__direction-label">
+                        {{ sortDirection === 'asc' ? 'Ascendente' : 'Descendente' }}
+                    </span>
                 </el-button>
             </div>
 
@@ -577,43 +588,6 @@ async function copyPassword() {
                 />
             </div>
         </section>
-
-        <UserFormDialog
-            v-model="formVisible"
-            :user="editingUser"
-            :roles="roles"
-            :schedules="schedules"
-            :store-url="storeUrl"
-            @saved="handleSaved"
-        />
-
-        <el-dialog
-            v-model="passwordVisible"
-            title="Contraseña temporal generada"
-            width="min(460px, 92vw)"
-            align-center
-        >
-            <el-alert
-                type="warning"
-                :closable="false"
-                show-icon
-                title="Guárdala ahora"
-                description="Por seguridad, esta contraseña solo se muestra una vez. Compártela con el usuario y pídele que la cambie al iniciar sesión."
-            />
-
-            <div class="password-box">
-                <p class="password-box__user">{{ generatedFor }}</p>
-                <el-input :model-value="generatedPassword" readonly>
-                    <template #append>
-                        <el-button :icon="CopyDocument" @click="copyPassword">Copiar</el-button>
-                    </template>
-                </el-input>
-            </div>
-
-            <template #footer>
-                <el-button type="primary" @click="passwordVisible = false">Entendido</el-button>
-            </template>
-        </el-dialog>
     </div>
 </template>
 
@@ -621,10 +595,64 @@ async function copyPassword() {
 .users-module {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 16px;
 }
 
 /* Métricas */
+.stats-summary {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
+    cursor: pointer;
+    text-align: left;
+}
+
+.stats-summary__chips {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 4px 5px;
+    min-width: 0;
+}
+
+.stats-summary__chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #475569;
+    white-space: nowrap;
+}
+
+.stats-summary__chip strong {
+    font-size: 0.82rem;
+    color: #0f172a;
+}
+
+.stats-summary__toggle {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #6366f1;
+    white-space: nowrap;
+}
+
 .stats-grid {
     display: grid;
     gap: 14px;
@@ -636,10 +664,11 @@ async function copyPassword() {
     align-items: center;
     gap: 14px;
     padding: 16px 18px;
-    border: 1px solid #e6eaf2;
-    border-radius: 16px;
-    background: #fff;
-    box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    border-radius: 1.25rem;
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 24px 46px -38px rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(16px);
 }
 
 .stat-card__icon {
@@ -690,12 +719,13 @@ async function copyPassword() {
 .panel {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 20px;
-    border: 1px solid #e2e8f0;
-    border-radius: 18px;
-    background: #fff;
-    box-shadow: 0 20px 45px -38px rgba(15, 23, 42, 0.45);
+    gap: 16px;
+    padding: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    border-radius: 1.5rem;
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 26px 54px -40px rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(16px);
 }
 
 .toolbar {
@@ -705,8 +735,82 @@ async function copyPassword() {
     gap: 10px;
 }
 
+/* Campos de Element Plus con acabado iOS */
+.toolbar :deep(.el-input__wrapper),
+.toolbar :deep(.el-select__wrapper) {
+    min-height: 2.6rem;
+    border-radius: 0.9rem;
+    background-color: #f8fafc;
+    box-shadow: 0 0 0 1px #e2e8f0 inset;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.toolbar :deep(.el-input__wrapper:hover),
+.toolbar :deep(.el-select__wrapper:hover) {
+    background-color: #f1f5f9;
+}
+
+.toolbar :deep(.el-input__wrapper.is-focus),
+.toolbar :deep(.el-select__wrapper.is-focused) {
+    background-color: #ffffff;
+    box-shadow: 0 0 0 1px #818cf8 inset, 0 0 0 4px rgba(99, 102, 241, 0.14);
+}
+
+.toolbar :deep(.el-input__inner),
+.toolbar :deep(.el-select__selected-item) {
+    font-size: 0.86rem;
+    color: #0f172a;
+}
+
 .toolbar__search {
     width: min(340px, 100%);
+}
+
+.toolbar__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.filters-toggle {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 11px;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.8rem;
+    background: #f8fafc;
+    font: inherit;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.filters-toggle:hover {
+    background: #f1f5f9;
+    color: #334155;
+}
+
+.filters-toggle.is-active {
+    border-color: #c7d2fe;
+    background: #eef2ff;
+    color: #4338ca;
+}
+
+.filters-toggle__count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #6366f1;
+    font-size: 0.62rem;
+    font-weight: 700;
+    color: #fff;
 }
 
 .toolbar__filter {
@@ -719,10 +823,52 @@ async function copyPassword() {
     margin-left: auto;
 }
 
+/* Botón primario igual al de "Crear usuario" */
+.toolbar__actions :deep(.el-button--primary) {
+    min-height: 2.6rem;
+    padding: 0 1.15rem;
+    border: 0;
+    border-radius: 0.9rem;
+    background-image: linear-gradient(180deg, #6366f1, #4f46e5);
+    box-shadow: 0 16px 28px -18px rgba(79, 70, 229, 0.75);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    transition: box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.toolbar__actions :deep(.el-button--primary:hover) {
+    background-image: linear-gradient(180deg, #4f46e5, #4338ca);
+    box-shadow: 0 18px 30px -18px rgba(67, 56, 202, 0.8);
+}
+
+.toolbar__actions :deep(.el-button--primary:active) {
+    transform: scale(0.985);
+}
+
+.toolbar__actions :deep(.el-button--primary .el-icon) {
+    font-size: 15px;
+}
+
 /* Ordenamiento */
 .sort-bar {
     display: none;
     gap: 8px;
+}
+
+.sort-bar :deep(.el-select__wrapper) {
+    min-height: 2.2rem;
+    border-radius: 0.8rem;
+    background-color: #f8fafc;
+    box-shadow: 0 0 0 1px #e2e8f0 inset;
+}
+
+.sort-bar :deep(.el-button) {
+    min-height: 2.2rem;
+    border-color: #e2e8f0;
+    border-radius: 0.8rem;
+    background-color: #f8fafc;
+    font-weight: 600;
+    color: #475569;
 }
 
 .sort-bar__select {
@@ -784,7 +930,7 @@ async function copyPassword() {
 .employee-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
 }
 
 .employee-row {
@@ -792,12 +938,12 @@ async function copyPassword() {
     grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr) minmax(0, 1.15fr) 128px auto;
     align-items: center;
     gap: 16px;
-    padding: 12px 14px;
+    padding: 14px 16px;
     border: 1px solid #eef2f7;
-    border-radius: 14px;
-    background: #fcfdff;
+    border-radius: 1.15rem;
+    background: #ffffff;
     cursor: pointer;
-    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
 }
 
 .employee-row:focus-visible {
@@ -808,9 +954,12 @@ async function copyPassword() {
 
 .employee-row:hover {
     transform: translateY(-1px);
-    border-color: #dbe1ec;
-    background: #fff;
-    box-shadow: 0 18px 34px -34px rgba(15, 23, 42, 0.55);
+    border-color: #dfe5ef;
+    box-shadow: 0 20px 36px -32px rgba(15, 23, 42, 0.6);
+}
+
+.employee-row:active {
+    transform: scale(0.998);
 }
 
 .employee-row--inactive {
@@ -970,15 +1119,30 @@ async function copyPassword() {
     color: #94a3b8;
 }
 
-.password-box {
-    margin-top: 16px;
+/* Paginación estilo iOS */
+.table-footer :deep(.el-pagination.is-background .el-pager li) {
+    border-radius: 0.7rem;
+    background-color: #f1f5f9;
+    color: #475569;
+    font-weight: 600;
 }
 
-.password-box__user {
-    margin: 0 0 8px;
-    font-size: 0.82rem;
-    font-weight: 500;
-    color: #475569;
+.table-footer :deep(.el-pagination.is-background .el-pager li.is-active) {
+    background-color: #4f46e5;
+    color: #ffffff;
+}
+
+.table-footer :deep(.el-pagination.is-background .btn-prev),
+.table-footer :deep(.el-pagination.is-background .btn-next) {
+    border-radius: 0.7rem;
+    background-color: #f1f5f9;
+}
+
+.table-footer :deep(.el-select__wrapper) {
+    min-height: 2rem;
+    border-radius: 0.7rem;
+    background-color: #f8fafc;
+    box-shadow: 0 0 0 1px #e2e8f0 inset;
 }
 
 @media (max-width: 1100px) {
@@ -1005,6 +1169,45 @@ async function copyPassword() {
 }
 
 @media (max-width: 820px) {
+    .stats-summary {
+        display: flex;
+    }
+
+    .stats-grid {
+        display: none;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .stats-grid.is-open {
+        display: grid;
+    }
+
+    .stat-card {
+        gap: 10px;
+        padding: 12px;
+        border-radius: 14px;
+    }
+
+    .stat-card__icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+    }
+
+    .stat-card__icon :deep(.el-icon) {
+        font-size: 16px;
+    }
+
+    .stat-card__value {
+        font-size: 1.15rem;
+    }
+
+    .stat-card__label {
+        font-size: 0.68rem;
+        line-height: 1.25;
+    }
+
     .employee-row {
         grid-template-columns: minmax(0, 1fr) auto;
         gap: 12px;
@@ -1047,22 +1250,48 @@ async function copyPassword() {
 }
 
 @media (max-width: 640px) {
-    .toolbar__search,
-    .toolbar__filter {
+    .toolbar__search {
+        width: 100%;
+    }
+
+    .filters-toggle {
+        display: inline-flex;
+    }
+
+    .toolbar__filters {
+        display: none;
+        flex-direction: column;
+        width: 100%;
+        gap: 8px;
+    }
+
+    .toolbar__filters.is-open {
+        display: flex;
+    }
+
+    .toolbar__filters .toolbar__filter {
         width: 100%;
     }
 
     .sort-bar {
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
     }
 
-    .sort-bar__select,
+    .sort-bar__select {
+        flex: 1 1 auto;
+        width: auto;
+        min-width: 0;
+    }
+
     .sort-bar__direction {
-        width: 100%;
+        flex: 0 0 auto;
+        width: auto;
+        margin-left: 0;
     }
 
     .toolbar__actions {
-        width: 100%;
+        flex: 1 1 auto;
+        width: auto;
         margin-left: 0;
     }
 
@@ -1086,23 +1315,72 @@ async function copyPassword() {
     }
 
     .panel {
-        padding: 16px;
+        padding: 14px;
     }
 
     .employee-row {
-        grid-template-columns: minmax(0, 1fr);
+        position: relative;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 10px;
+        padding: 12px;
+    }
+
+    .employee-row__identity {
+        grid-column: 1 / -1;
+        padding-right: 34px;
+    }
+
+    .employee-row__block {
+        grid-column: auto;
+    }
+
+    .employee-row__status {
+        grid-column: 1 / -1;
+        gap: 8px;
+        padding-top: 6px;
     }
 
     .employee-row__actions {
-        grid-column: 1 / -1;
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        align-self: auto;
+        grid-column: auto;
         grid-row: auto;
-        justify-content: flex-start;
-        padding-top: 6px;
-        border-top: 1px dashed #eef2f7;
+        padding-top: 0;
+        border-top: 0;
+    }
+
+    .cell-email,
+    .cell-login {
+        display: none;
     }
 
     .cell-email {
         max-width: 100%;
     }
 }
+@media (max-width: 420px) {
+    .stats-summary {
+        padding: 9px 10px;
+    }
+
+    .stats-summary__toggle-text {
+        display: none;
+    }
+
+    .stats-summary__chip {
+        font-size: 0.62rem;
+        padding: 2px 7px;
+    }
+
+    .stats-summary__chip strong {
+        font-size: 0.75rem;
+    }
+
+    .sort-bar__direction-label {
+        display: none;
+    }
+}
+
 </style>

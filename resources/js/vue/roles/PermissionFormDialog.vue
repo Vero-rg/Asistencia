@@ -133,6 +133,7 @@ async function submit() {
         width="min(560px, 94vw)"
         top="8vh"
         :close-on-click-modal="false"
+        class="permission-dialog"
     >
         <el-form
             ref="formRef"
@@ -259,6 +260,29 @@ async function submit() {
 @media (max-width: 560px) {
     .form-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    :global(.permission-dialog) {
+        width: 94vw !important;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+    }
+
+    :global(.permission-dialog .el-dialog__body) {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    :global(.permission-dialog .el-dialog__footer) {
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 8px;
+    }
+
+    :global(.permission-dialog .el-dialog__footer .el-button) {
+        width: 100%;
+        margin-left: 0;
     }
 }
 </style>

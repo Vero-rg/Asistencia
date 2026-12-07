@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
-import { CoffeeCup, Timer } from '@element-plus/icons-vue';
+import { CoffeeCup, Timer, ArrowDown, ArrowUp } from '@element-plus/icons-vue';
 
 import { errorMessage, fieldErrors, sendJson } from './api';
 
@@ -39,6 +39,13 @@ const FALLBACK_DAYS = [
 const formRef = ref(null);
 const submitting = ref(false);
 const serverErrors = ref({});
+const expandedDays = ref([]);
+
+function toggleDayOpen(dayOfWeek) {
+    expandedDays.value = expandedDays.value.includes(dayOfWeek)
+        ? expandedDays.value.filter((value) => value !== dayOfWeek)
+        : [...expandedDays.value, dayOfWeek];
+}
 
 const form = reactive({
     name: '',
@@ -152,6 +159,9 @@ function hydrate() {
     });
 
     serverErrors.value = {};
+    expandedDays.value = [
+        form.days.find((day) => day.is_working_day)?.day_of_week ?? form.days[0]?.day_of_week,
+    ].filter(Boolean);
     formRef.value?.clearValidate();
 }
 
@@ -363,66 +373,92 @@ async function submit() {
                         v-for="(day, index) in form.days"
                         :key="day.day_of_week"
                         class="day-row"
-                        :class="{ 'day-row--rest': !day.is_working_day }"
+                        :class="{
+                            'day-row--rest': !day.is_working_day,
+                            'is-open': expandedDays.includes(day.day_of_week),
+                        }"
                     >
-                        <div class="day-row__name">
+                        <button
+                            type="button"
+                            class="day-row__toggle"
+                            :aria-expanded="expandedDays.includes(day.day_of_week)"
+                            @click="toggleDayOpen(day.day_of_week)"
+                        >
                             <span class="day-row__short">{{ day.short }}</span>
                             <span class="day-row__label">{{ day.label }}</span>
-                        </div>
+                            <span class="day-row__summary">
+                                {{
+                                    day.is_working_day
+                                        ? `${day.start_time} – ${day.end_time} · ${dayHoursLabel(day)}`
+                                        : 'Descanso'
+                                }}
+                            </span>
+                            <el-icon :size="13" class="day-row__chevron">
+                                <ArrowUp v-if="expandedDays.includes(day.day_of_week)" />
+                                <ArrowDown v-else />
+                            </el-icon>
+                        </button>
 
-                        <div class="day-row__switch">
-                            <span class="day-field-label">Laborable</span>
-                            <el-switch v-model="day.is_working_day" @change="toggleDay(day)" />
-                        </div>
+                        <div class="day-row__fields">
+                            <div class="day-row__name">
+                                <span class="day-row__short">{{ day.short }}</span>
+                                <span class="day-row__label">{{ day.label }}</span>
+                            </div>
 
-                        <div class="day-row__field">
-                            <span class="day-field-label">Entrada</span>
-                            <el-time-picker
-                                v-model="day.start_time"
-                                format="HH:mm"
-                                value-format="HH:mm"
-                                placeholder="--:--"
-                                :clearable="false"
-                                :disabled="!day.is_working_day"
-                                class="day-control"
-                            />
-                        </div>
+                            <div class="day-row__switch">
+                                <span class="day-field-label">Laborable</span>
+                                <el-switch v-model="day.is_working_day" @change="toggleDay(day)" />
+                            </div>
 
-                        <div class="day-row__field">
-                            <span class="day-field-label">Salida</span>
-                            <el-time-picker
-                                v-model="day.end_time"
-                                format="HH:mm"
-                                value-format="HH:mm"
-                                placeholder="--:--"
-                                :clearable="false"
-                                :disabled="!day.is_working_day"
-                                class="day-control"
-                            />
-                        </div>
+                            <div class="day-row__field">
+                                <span class="day-field-label">Entrada</span>
+                                <el-time-picker
+                                    v-model="day.start_time"
+                                    format="HH:mm"
+                                    value-format="HH:mm"
+                                    placeholder="--:--"
+                                    :clearable="false"
+                                    :disabled="!day.is_working_day"
+                                    class="day-control"
+                                />
+                            </div>
 
-                        <div class="day-row__field day-row__field--break">
-                            <span class="day-field-label">Comida</span>
-                            <el-input-number
-                                v-model="day.break_minutes"
-                                :min="0"
-                                :max="480"
-                                :step="15"
-                                controls-position="right"
-                                :disabled="!day.is_working_day"
-                                class="day-control"
-                            />
-                            <span class="day-row__unit">min</span>
-                        </div>
+                            <div class="day-row__field">
+                                <span class="day-field-label">Salida</span>
+                                <el-time-picker
+                                    v-model="day.end_time"
+                                    format="HH:mm"
+                                    value-format="HH:mm"
+                                    placeholder="--:--"
+                                    :clearable="false"
+                                    :disabled="!day.is_working_day"
+                                    class="day-control"
+                                />
+                            </div>
 
-                        <div class="day-row__total">
-                            <span class="day-field-label">Horas</span>
-                            <span class="day-row__total-value">{{ dayHoursLabel(day) }}</span>
-                        </div>
+                            <div class="day-row__field day-row__field--break">
+                                <span class="day-field-label">Comida</span>
+                                <el-input-number
+                                    v-model="day.break_minutes"
+                                    :min="0"
+                                    :max="480"
+                                    :step="15"
+                                    controls-position="right"
+                                    :disabled="!day.is_working_day"
+                                    class="day-control"
+                                />
+                                <span class="day-row__unit">min</span>
+                            </div>
 
-                        <p v-if="rowErrors(index).length" class="day-row__error">
-                            {{ rowErrors(index)[0] }}
-                        </p>
+                            <div class="day-row__total">
+                                <span class="day-field-label">Horas</span>
+                                <span class="day-row__total-value">{{ dayHoursLabel(day) }}</span>
+                            </div>
+
+                            <p v-if="rowErrors(index).length" class="day-row__error">
+                                {{ rowErrors(index)[0] }}
+                            </p>
+                        </div>
                     </div>
                 </div>
 
@@ -577,15 +613,40 @@ async function submit() {
 }
 
 .day-row {
-    display: grid;
-    grid-template-columns: 118px 82px minmax(0, 1fr) minmax(0, 1fr) 132px 64px;
-    align-items: center;
-    gap: 10px;
     padding: 8px 10px;
     border-radius: 12px;
     background: #f8fafc;
     border: 1px solid transparent;
     transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.day-row__fields {
+    display: grid;
+    grid-template-columns: 118px 82px minmax(0, 1fr) minmax(0, 1fr) 132px 64px;
+    align-items: center;
+    gap: 10px;
+}
+
+.day-row__toggle {
+    display: none;
+}
+
+.day-row__summary {
+    margin-left: auto;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #475569;
+    font-variant-numeric: tabular-nums;
+}
+
+.day-row--rest .day-row__summary {
+    font-weight: 500;
+    color: #94a3b8;
+}
+
+.day-row__chevron {
+    color: #94a3b8;
+    flex-shrink: 0;
 }
 
 .day-row--rest {
@@ -647,6 +708,11 @@ async function submit() {
 }
 
 .day-control {
+    width: 100%;
+}
+
+.day-row__fields :deep(.el-date-editor.el-input),
+.day-row__fields :deep(.el-input-number) {
     width: 100%;
 }
 
@@ -781,6 +847,8 @@ async function submit() {
 
 :global(.schedule-dialog .el-dialog__body) {
     overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
 }
 
 @media (max-width: 780px) {
@@ -789,17 +857,62 @@ async function submit() {
     }
 
     .day-row {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-        padding: 12px;
         margin-bottom: 6px;
+        padding: 10px 12px;
         border-color: #eef2f7;
         background: #fff;
     }
 
-    .day-row__name {
-        grid-column: 1 / -1;
-        justify-content: flex-start;
+    .day-row__toggle {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .day-row__toggle .day-row__short {
+        width: 22px;
+        height: 22px;
+        font-size: 0.6rem;
+    }
+
+    .day-row__toggle .day-row__label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    .day-row__summary {
+        font-size: 0.66rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .day-row__fields {
+        display: none;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px dashed #eef2f7;
+    }
+
+    .day-row.is-open .day-row__fields {
+        display: grid;
+    }
+
+    .day-row .day-row__name {
+        display: none;
     }
 
     .day-row__switch,
@@ -808,6 +921,13 @@ async function submit() {
         flex-direction: column;
         align-items: stretch;
         gap: 4px;
+    }
+
+    .day-row__switch {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        grid-column: 1 / -1;
     }
 
     .day-row__total {
@@ -834,12 +954,96 @@ async function submit() {
 }
 
 @media (max-width: 520px) {
-    .day-row {
-        grid-template-columns: minmax(0, 1fr);
+    .day-row__total {
+        grid-column: 1 / -1;
+        align-items: flex-start;
     }
 
-    .day-row__name {
+    .identity-card,
+    .days-card {
+        padding: 12px;
+        border-radius: 14px;
+    }
+
+    .identity-card {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+
+    .identity-card__fields {
+        min-width: 0;
+    }
+
+    .identity-card__status {
+        width: 100%;
         justify-content: space-between;
+        padding: 8px 12px;
+    }
+
+    .days-card__head {
+        gap: 8px;
+        margin-bottom: 10px;
+    }
+
+    .days-card__presets {
+        width: 100%;
+    }
+
+    .preset-chip {
+        padding: 4px 10px;
+        font-size: 0.7rem;
+    }
+
+    .schedule-form :deep(.el-form-item__label) {
+        font-size: 0.78rem;
+    }
+
+    .weekly-summary {
+        gap: 10px;
+        padding: 14px;
+        border-radius: 14px;
+    }
+
+    .weekly-summary__icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 11px;
+    }
+
+    .weekly-summary__value {
+        font-size: 1.25rem;
+    }
+
+    .weekly-summary__pill {
+        font-size: 0.68rem;
+        padding: 4px 10px;
+    }
+
+    :global(.schedule-dialog) {
+        width: 94vw !important;
+        max-height: 90vh;
+    }
+
+    :global(.schedule-dialog .el-dialog__header) {
+        margin-right: 0;
+        padding: 14px 16px 10px;
+    }
+
+    :global(.schedule-dialog .el-dialog__body) {
+        padding: 0 16px 12px;
+    }
+
+    :global(.schedule-dialog .el-dialog__footer) {
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 8px;
+        padding: 12px 16px;
+    }
+
+    :global(.schedule-dialog .el-dialog__footer .el-button) {
+        width: 100%;
+        margin-left: 0;
     }
 }
 </style>

@@ -146,6 +146,42 @@
             <path d="m4.5 12.5 5 5 10-11" />
             @break
 
+        @case('camera')
+            <path d="M14.5 4h-5L7.5 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3.5Z" />
+            <circle cx="12" cy="13.5" r="3.5" />
+            @break
+
+        @case('copy')
+            <rect x="8" y="8" width="13" height="13" rx="2.5" />
+            <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+            @break
+
+        @case('printer')
+            <path d="M6.5 9V3.5h11V9" />
+            <rect x="3" y="9" width="18" height="8" rx="2" />
+            <path d="M6.5 14h11v6.5h-11z" />
+            @break
+
+        @case('document')
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
+            <path d="M14 3v5h5" />
+            <path d="M9 13h6" />
+            <path d="M9 17h4" />
+            @break
+
+        @case('pencil')
+            <path d="M4 20h4l10.5-10.5a2.12 2.12 0 0 0-3-3L5 17Z" />
+            <path d="m13.5 6.5 3 3" />
+            @break
+
+        @case('trash')
+            <path d="M4 7h16" />
+            <path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7" />
+            <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+            <path d="M10 11v6" />
+            <path d="M14 11v6" />
+            @break
+
         @default
             <path d="M3 10.5 12 3l9 7.5" />
             <path d="M5 9.5V21h14V9.5" />

@@ -86,6 +86,60 @@ class UserManagementTest extends TestCase
             ->assertSee('data-vue-component="users-module"', false);
     }
 
+    public function test_user_creation_page_renders_the_staff_form(): void
+    {
+        $this->actingAsAdministrator();
+
+        $this->get(route('users.create'))
+            ->assertOk()
+            ->assertSee('Nuevo usuario')
+            ->assertSee('name="employee_number"', false)
+            ->assertSee('schedule_id', false)
+            ->assertSee('name="has_system_access"', false)
+            ->assertSee($this->role->name)
+            ->assertSee($this->schedule->label())
+            ->assertSee(route('users.store'), false);
+    }
+
+    public function test_user_creation_page_mounts_element_plus_fields(): void
+    {
+        $this->actingAsAdministrator();
+
+        $response = $this->get(route('users.create'));
+
+        $response->assertOk();
+
+        // Fecha de ingreso, horario y rol se montan como islas de Element Plus.
+        $this->assertSame(3, substr_count($response->getContent(), 'data-vue-component="el-field"'));
+        $response->assertSee('el-field-island', false);
+    }
+
+    public function test_user_creation_page_requires_authentication(): void
+    {
+        $this->get(route('users.create'))->assertRedirect(route('login'));
+    }
+
+    public function test_user_creation_from_the_web_form_redirects_to_the_detail_sheet(): void
+    {
+        $this->actingAsAdministrator();
+
+        $response = $this->post(route('users.store'), $this->payload());
+
+        $user = User::where('email', 'ana@asistencia.test')->firstOrFail();
+        $password = session('generated_password');
+
+        $this->assertNotEmpty($password);
+
+        $response
+            ->assertRedirect(route('users.show', $user))
+            ->assertSessionHas('status', 'Usuario creado correctamente.');
+
+        $this->get(route('users.show', $user))
+            ->assertOk()
+            ->assertSee('Contraseña temporal generada')
+            ->assertSee($password);
+    }
+
     public function test_user_can_be_created_with_system_access_and_generated_password(): void
     {
         $this->actingAsAdministrator();
@@ -371,7 +425,83 @@ class UserManagementTest extends TestCase
             ->assertSee('192.168.1.20')
             ->assertSee('Volver al listado')
             ->assertSee(route('users.show', $user), false)
-            ->assertSee('editar='.$user->id, false);
+            ->assertSee(route('users.edit', $user), false);
+    }
+
+    public function test_user_edit_page_mounts_the_same_ios_form(): void
+    {
+        $this->actingAsAdministrator();
+
+        $user = User::factory()->create([
+            'name' => 'Carla Núñez',
+            'employee_number' => 'EMP-555',
+            'hire_date' => '2025-04-02',
+            'position' => 'Contadora',
+            'schedule_id' => $this->schedule->id,
+            'status' => User::STATUS_ACTIVE,
+            'has_system_access' => true,
+            'role_id' => $this->role->id,
+            'email' => 'carla@asistencia.test',
+        ]);
+
+        $response = $this->get(route('users.edit', $user));
+
+        $response->assertOk();
+        $response->assertSee('Editar usuario');
+        $response->assertSee('Guardar cambios');
+        $response->assertSee('name="employee_number"', false);
+        $response->assertSee('value="Carla Núñez"', false);
+        $response->assertSee('value="EMP-555"', false);
+        $response->assertSee(route('users.update', $user), false);
+
+        // La fecha, el horario y el rol se montan como islas de Element Plus.
+        $this->assertSame(3, substr_count($response->getContent(), 'data-vue-component="el-field"'));
+        $response->assertSee('el-field-island', false);
+    }
+
+    public function test_user_edit_page_requires_authentication(): void
+    {
+        $user = User::factory()->create();
+
+        $this->get(route('users.edit', $user))->assertRedirect(route('login'));
+    }
+
+    public function test_user_can_be_updated_from_the_web_form(): void
+    {
+        $this->actingAsAdministrator();
+
+        $user = User::factory()->create([
+            'name' => 'Luis Pérez',
+            'employee_number' => 'EMP-200',
+            'hire_date' => '2025-05-01',
+            'position' => 'Auxiliar',
+            'schedule_id' => $this->schedule->id,
+            'status' => User::STATUS_ACTIVE,
+            'has_system_access' => false,
+            'role_id' => null,
+            'email' => null,
+            'password' => null,
+        ]);
+
+        $response = $this->put(route('users.update', $user), $this->payload([
+            'name' => 'Luis Pérez Actualizado',
+            'employee_number' => 'EMP-200',
+            'email' => 'luis@asistencia.test',
+        ]));
+
+        $response
+            ->assertRedirect(route('users.show', $user))
+            ->assertSessionHas('status', 'Usuario actualizado correctamente.');
+
+        $generatedPassword = session('generated_password');
+
+        $this->assertNotEmpty($generatedPassword);
+
+        $user->refresh();
+
+        $this->assertSame('Luis Pérez Actualizado', $user->name);
+        $this->assertTrue($user->has_system_access);
+        $this->assertTrue(Hash::check($generatedPassword, $user->password));
     }
 
     public function test_user_detail_page_reports_employees_without_system_access(): void

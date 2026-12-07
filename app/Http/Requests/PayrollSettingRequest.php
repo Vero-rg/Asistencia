@@ -27,6 +27,7 @@ class PayrollSettingRequest extends FormRequest
             'frequency' => ['required', Rule::in(array_keys(PayrollSetting::frequencies()))],
             'anchor_date' => ['sometimes', 'date', 'after_or_equal:2000-01-01'],
             'payment_weekday' => ['sometimes', 'integer', 'between:1,7'],
+            'tolerance_minutes' => ['sometimes', 'integer', 'between:0,120'],
         ];
     }
 
@@ -43,6 +44,8 @@ class PayrollSettingRequest extends FormRequest
             'anchor_date.required' => 'Selecciona la fecha de inicio.',
             'anchor_date.date' => 'La fecha de inicio no es válida.',
             'payment_weekday.between' => 'El día de pago debe ser un día de la semana válido.',
+            'tolerance_minutes.integer' => 'La tolerancia debe expresarse en minutos.',
+            'tolerance_minutes.between' => 'La tolerancia debe estar entre 0 y 120 minutos.',
         ];
     }
 
@@ -57,6 +60,7 @@ class PayrollSettingRequest extends FormRequest
             'frequency' => 'frecuencia',
             'anchor_date' => 'fecha de inicio',
             'payment_weekday' => 'día de pago',
+            'tolerance_minutes' => 'tolerancia',
         ];
     }
 }

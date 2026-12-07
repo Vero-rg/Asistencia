@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
+    ArrowDown,
+    ArrowUp,
     CircleCheck,
     Clock,
     CoffeeCup,
@@ -53,6 +55,15 @@ const filteredSchedules = computed(() => {
     );
 });
 
+const statsOpen = ref(false);
+const expandedIds = ref([]);
+
+function toggleCard(id) {
+    expandedIds.value = expandedIds.value.includes(id)
+        ? expandedIds.value.filter((value) => value !== id)
+        : [...expandedIds.value, id];
+}
+
 const stats = computed(() => {
     const total = rows.value.length;
     const active = rows.value.filter((schedule) => schedule.is_active).length;
@@ -65,6 +76,7 @@ const stats = computed(() => {
         {
             key: 'total',
             label: 'Horarios creados',
+            shortLabel: 'Horarios',
             value: total,
             icon: Clock,
             tone: 'indigo',
@@ -72,6 +84,7 @@ const stats = computed(() => {
         {
             key: 'active',
             label: 'Activos',
+            shortLabel: 'Activos',
             value: active,
             icon: CircleCheck,
             tone: 'emerald',
@@ -79,6 +92,7 @@ const stats = computed(() => {
         {
             key: 'hours',
             label: 'Promedio semanal',
+            shortLabel: 'Promedio',
             value: formatMinutes(averageMinutes),
             icon: Timer,
             tone: 'amber',
@@ -86,6 +100,7 @@ const stats = computed(() => {
         {
             key: 'employees',
             label: 'Empleados asignados',
+            shortLabel: 'Asignados',
             value: employees,
             icon: UserFilled,
             tone: 'violet',
@@ -188,7 +203,28 @@ async function confirmDelete(schedule) {
             </div>
         </div>
 
-        <div class="stats-grid">
+        <button
+            type="button"
+            class="stats-summary"
+            :aria-expanded="statsOpen"
+            @click="statsOpen = !statsOpen"
+        >
+            <span class="stats-summary__chips">
+                <span v-for="stat in stats" :key="stat.key" class="stats-summary__chip">
+                    <strong>{{ stat.value }}</strong>
+                    {{ stat.shortLabel }}
+                </span>
+            </span>
+            <span class="stats-summary__toggle">
+                <span class="stats-summary__toggle-text">{{ statsOpen ? 'Ocultar' : 'Resumen' }}</span>
+                <el-icon :size="11">
+                    <ArrowUp v-if="statsOpen" />
+                    <ArrowDown v-else />
+                </el-icon>
+            </span>
+        </button>
+
+        <div class="stats-grid" :class="{ 'is-open': statsOpen }">
             <div v-for="stat in stats" :key="stat.key" class="stat-card" :class="`stat-card--${stat.tone}`">
                 <span class="stat-card__icon">
                     <el-icon :size="20"><component :is="stat.icon" /></el-icon>
@@ -205,7 +241,10 @@ async function confirmDelete(schedule) {
                 v-for="schedule in filteredSchedules"
                 :key="schedule.id"
                 class="schedule-card"
-                :class="{ 'schedule-card--inactive': !schedule.is_active }"
+                :class="{
+                    'schedule-card--inactive': !schedule.is_active,
+                    'is-expanded': expandedIds.includes(schedule.id),
+                }"
             >
                 <header class="schedule-card__head">
                     <span class="schedule-card__icon">
@@ -226,10 +265,33 @@ async function confirmDelete(schedule) {
                         </div>
                         <p class="schedule-card__meta">
                             {{ schedule.days_summary }}
+                            <span class="schedule-card__meta-days">
+                                <span class="schedule-card__dot">·</span>
+                                {{ schedule.working_days_count }} día(s) laborable(s)
+                            </span>
                             <span class="schedule-card__dot">·</span>
-                            {{ schedule.working_days_count }} día(s) laborable(s)
+                            {{ schedule.weekly_hours_label }} / sem
+                            <span class="schedule-card__meta-mobile">
+                                <span class="schedule-card__dot">·</span>
+                                {{ schedule.users_count }} empleado(s)
+                            </span>
                         </p>
                     </div>
+
+                    <button
+                        type="button"
+                        class="schedule-card__toggle"
+                        :aria-expanded="expandedIds.includes(schedule.id)"
+                        :aria-label="
+                            expandedIds.includes(schedule.id) ? 'Ocultar días del horario' : 'Ver días del horario'
+                        "
+                        @click="toggleCard(schedule.id)"
+                    >
+                        <el-icon :size="14">
+                            <ArrowUp v-if="expandedIds.includes(schedule.id)" />
+                            <ArrowDown v-else />
+                        </el-icon>
+                    </button>
                 </header>
 
                 <div class="week-list">
@@ -345,6 +407,60 @@ async function confirmDelete(schedule) {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+}
+
+.stats-summary {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
+    cursor: pointer;
+    text-align: left;
+}
+
+.stats-summary__chips {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 4px 5px;
+    min-width: 0;
+}
+
+.stats-summary__chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #475569;
+    white-space: nowrap;
+}
+
+.stats-summary__chip strong {
+    font-size: 0.82rem;
+    color: #0f172a;
+}
+
+.stats-summary__toggle {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #6366f1;
+    white-space: nowrap;
 }
 
 .stats-grid {
@@ -495,6 +611,24 @@ async function confirmDelete(schedule) {
     color: #cbd5e1;
 }
 
+.schedule-card__meta-mobile {
+    display: none;
+}
+
+.schedule-card__toggle {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+    color: #6366f1;
+    cursor: pointer;
+}
+
 .week-list {
     display: flex;
     flex-direction: column;
@@ -636,6 +770,107 @@ async function confirmDelete(schedule) {
     color: #94a3b8;
 }
 
+@media (max-width: 820px) {
+    .stats-summary {
+        display: flex;
+    }
+
+    .stats-grid {
+        display: none;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .stats-grid.is-open {
+        display: grid;
+    }
+
+    .stat-card {
+        gap: 10px;
+        padding: 12px;
+        border-radius: 14px;
+    }
+
+    .stat-card__icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+    }
+
+    .stat-card__icon :deep(.el-icon) {
+        font-size: 16px;
+    }
+
+    .stat-card__value {
+        font-size: 1.15rem;
+    }
+
+    .stat-card__label {
+        font-size: 0.68rem;
+        line-height: 1.25;
+    }
+
+    .schedule-card__toggle {
+        display: inline-flex;
+    }
+
+    .week-list {
+        display: none;
+    }
+
+    .schedule-card.is-expanded .week-list {
+        display: flex;
+    }
+
+    .schedule-card__head {
+        padding: 14px 14px 12px;
+        gap: 10px;
+    }
+
+    .schedule-card__icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+    }
+
+    .schedule-card__icon :deep(.el-icon) {
+        font-size: 17px;
+    }
+
+    .schedule-card__name {
+        font-size: 0.94rem;
+    }
+
+    .schedule-card__meta {
+        font-size: 0.7rem;
+    }
+
+    .schedule-card__meta-days {
+        display: none;
+    }
+
+    .schedule-card__meta-mobile {
+        display: inline;
+    }
+
+    .schedule-card__foot {
+        gap: 10px;
+        padding: 10px 14px;
+    }
+
+    .schedule-card__total-label {
+        display: none;
+    }
+
+    .schedule-card__total-value {
+        font-size: 1.05rem;
+    }
+
+    .schedule-card__users {
+        display: none;
+    }
+}
+
 @media (max-width: 640px) {
     .schedule-grid {
         grid-template-columns: minmax(0, 1fr);
@@ -645,10 +880,20 @@ async function confirmDelete(schedule) {
         width: 100%;
     }
 
+    .schedules-search {
+        width: 100%;
+    }
+
+    .schedules-toolbar {
+        padding: 12px 14px;
+    }
+
     .schedules-toolbar__actions :deep(.el-button) {
-        flex: 1 1 100%;
+        flex: 1 1 0;
         min-width: 0;
         margin-left: 0;
+        padding-inline: 6px;
+        font-size: 0.76rem;
     }
 
     .week-row {
@@ -659,4 +904,31 @@ async function confirmDelete(schedule) {
         display: none;
     }
 }
+@media (max-width: 420px) {
+    .stats-summary {
+        padding: 9px 10px;
+    }
+
+    .stats-summary__toggle-text {
+        display: none;
+    }
+
+    .stats-summary__chip {
+        font-size: 0.62rem;
+        padding: 2px 7px;
+    }
+
+    .stats-summary__chip strong {
+        font-size: 0.75rem;
+    }
+
+    .schedules-toolbar__actions :deep(.el-button .el-icon) {
+        display: none;
+    }
+
+    .schedule-card__meta {
+        font-size: 0.68rem;
+    }
+}
+
 </style>

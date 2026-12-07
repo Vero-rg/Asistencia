@@ -21,9 +21,12 @@ const emit = defineEmits(['update:modelValue', 'updated']);
 const TYPE_TONES = {
     retardo: 'amber',
     falta: 'rose',
-    permiso: 'sky',
+    permiso_con_goce: 'sky',
+    permiso_sin_goce: 'orange',
     vacaciones: 'violet',
-    incapacidad: 'slate',
+    descanso: 'emerald',
+    incapacidad_laboral: 'teal',
+    incapacidad_general: 'slate',
 };
 
 const comments = ref([]);
@@ -331,6 +334,21 @@ async function removeComment(comment) {
 .type-tag--violet {
     background: #f5f3ff;
     color: #6d28d9;
+}
+
+.type-tag--orange {
+    background: #fff7ed;
+    color: #c2410c;
+}
+
+.type-tag--teal {
+    background: #f0fdfa;
+    color: #0f766e;
+}
+
+.type-tag--emerald {
+    background: #ecfdf5;
+    color: #047857;
 }
 
 .type-tag--slate {

@@ -14,11 +14,32 @@ class Incident extends Model
 
     public const TYPE_FALTA = 'falta';
 
-    public const TYPE_PERMISO = 'permiso';
+    public const TYPE_PERMISO_CON_GOCE = 'permiso_con_goce';
+
+    public const TYPE_PERMISO_SIN_GOCE = 'permiso_sin_goce';
 
     public const TYPE_VACACIONES = 'vacaciones';
 
-    public const TYPE_INCAPACIDAD = 'incapacidad';
+    public const TYPE_DESCANSO = 'descanso';
+
+    public const TYPE_INCAPACIDAD_LABORAL = 'incapacidad_laboral';
+
+    public const TYPE_INCAPACIDAD_GENERAL = 'incapacidad_general';
+
+    /**
+     * Incident types where the employee did not work the day, so they replace the attendance record.
+     *
+     * @var array<int, string>
+     */
+    public const ABSENCE_TYPES = [
+        self::TYPE_FALTA,
+        self::TYPE_PERMISO_CON_GOCE,
+        self::TYPE_PERMISO_SIN_GOCE,
+        self::TYPE_VACACIONES,
+        self::TYPE_DESCANSO,
+        self::TYPE_INCAPACIDAD_LABORAL,
+        self::TYPE_INCAPACIDAD_GENERAL,
+    ];
 
     public const STATUS_PENDING = 'pending';
 
@@ -79,10 +100,21 @@ class Incident extends Model
         return [
             self::TYPE_RETARDO => 'Retardo',
             self::TYPE_FALTA => 'Falta',
-            self::TYPE_PERMISO => 'Permiso',
+            self::TYPE_PERMISO_CON_GOCE => 'Permiso con goce',
+            self::TYPE_PERMISO_SIN_GOCE => 'Permiso sin goce',
             self::TYPE_VACACIONES => 'Vacaciones',
-            self::TYPE_INCAPACIDAD => 'Incapacidad',
+            self::TYPE_DESCANSO => 'Día de descanso',
+            self::TYPE_INCAPACIDAD_LABORAL => 'Incapacidad laboral',
+            self::TYPE_INCAPACIDAD_GENERAL => 'Incapacidad general',
         ];
+    }
+
+    /**
+     * Whether the incident means the employee did not work that day.
+     */
+    public function isAbsence(): bool
+    {
+        return in_array($this->type, self::ABSENCE_TYPES, true);
     }
 
     /**

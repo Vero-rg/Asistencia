@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Incidents\SyncIncidentDay;
 use App\Http\Requests\AttendanceClockRequest;
 use App\Models\AttendanceRecord;
 use App\Models\ScheduleDay;
@@ -28,7 +29,7 @@ class AttendanceClockController extends Controller
     /**
      * Register an attendance event for the authenticated user.
      */
-    public function store(AttendanceClockRequest $request): JsonResponse
+    public function store(AttendanceClockRequest $request, SyncIncidentDay $syncDay): JsonResponse
     {
         $user = $request->user();
         $event = $request->string('event')->toString();
@@ -38,6 +39,10 @@ class AttendanceClockController extends Controller
         if ($error = $this->eventError($record, $event)) {
             return response()->json(['message' => $error], 422);
         }
+
+        $removedIncidents = $event === 'check_in'
+            ? $syncDay->forAttendance($user->getKey(), $now->toDateString())
+            : [];
 
         $record ??= new AttendanceRecord([
             'user_id' => $user->getKey(),
@@ -66,8 +71,18 @@ class AttendanceClockController extends Controller
 
         $record->save();
 
+        $message = $this->successMessage($event, $now);
+
+        if ($removedIncidents !== []) {
+            $message .= ' Se quitó '.implode(', ', array_map(
+                fn (string $label): string => '«'.$label.'»',
+                $removedIncidents,
+            )).' de hoy.';
+        }
+
         return response()->json([
-            'message' => $this->successMessage($event, $now),
+            'message' => $message,
+            'removed_incidents' => $removedIncidents,
             ...$this->state($user),
         ]);
     }
