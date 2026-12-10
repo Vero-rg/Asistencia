@@ -16,6 +16,7 @@
                     <li>
                         <a
                             href="{{ route($item['route']) }}"
+                            @if ($item['target'] ?? null) target="{{ $item['target'] }}" rel="noopener" @endif
                             @if ($active) aria-current="page" @endif
                             data-sidebar-link
                             data-sidebar-tooltip="{{ __($item['label']) }}"

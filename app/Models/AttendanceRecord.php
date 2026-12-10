@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'date', 'check_in', 'meal_out', 'meal_in', 'check_out', 'status', 'late_waived', 'notes'])]
+#[Fillable(['user_id', 'date', 'check_in', 'meal_out', 'meal_in', 'check_out', 'locations', 'status', 'late_waived', 'notes'])]
 class AttendanceRecord extends Model
 {
     public const STATUS_PRESENT = 'present';
@@ -29,7 +29,67 @@ class AttendanceRecord extends Model
         return [
             'date' => 'date:Y-m-d',
             'late_waived' => 'boolean',
+            'locations' => 'array',
         ];
+    }
+
+    /**
+     * GPS coordinates captured for an attendance event of the day.
+     *
+     * @return array{lat: float, lng: float, accuracy: int|null, at: string|null}|null
+     */
+    public function locationFor(string $event): ?array
+    {
+        $location = $this->locations[$event] ?? null;
+
+        if (! is_array($location) || ! isset($location['lat'], $location['lng'])) {
+            return null;
+        }
+
+        return [
+            'lat' => (float) $location['lat'],
+            'lng' => (float) $location['lng'],
+            'accuracy' => isset($location['accuracy']) ? (int) $location['accuracy'] : null,
+            'at' => $location['at'] ?? null,
+        ];
+    }
+
+    /**
+     * Remember the location captured for an attendance event.
+     *
+     * @param  array<string, mixed>  $location
+     */
+    public function setLocation(string $event, array $location): void
+    {
+        $locations = $this->locations ?? [];
+        $locations[$event] = $location;
+
+        $this->locations = $locations;
+    }
+
+    /**
+     * Attendance events of the day with their time and captured location.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function punches(): array
+    {
+        $labels = [
+            'check_in' => 'Entrada',
+            'meal_out' => 'Salida a comer',
+            'meal_in' => 'Entrada de comida',
+            'check_out' => 'Salida de jornada',
+        ];
+
+        return collect($labels)
+            ->map(fn (string $label, string $event): array => [
+                'key' => $event,
+                'label' => $label,
+                'time' => $this->timeLabel($this->{$event}),
+                'location' => $this->locationFor($event),
+            ])
+            ->values()
+            ->all();
     }
 
     /**

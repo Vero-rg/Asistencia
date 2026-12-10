@@ -95,9 +95,9 @@ class DashboardTest extends TestCase
             ->assertSee('Asistencia de hoy')
             ->assertSee('Próximos feriados')
             ->assertSee('Navidad')
-            ->assertSee('Usuarios recientes')
-            ->assertSee('Accesos rápidos')
-            ->assertSee('Brenda Salas')
+            // Los paneles de "Usuarios recientes" y "Accesos rápidos" se retiraron del dashboard.
+            ->assertDontSee('Usuarios recientes')
+            ->assertDontSee('Accesos rápidos')
             ->assertSee('1 h')
             ->assertDontSee('25 min')
             ->assertSee('Nómina semanal');

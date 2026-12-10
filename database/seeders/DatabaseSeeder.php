@@ -22,6 +22,7 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,
             ScheduleSeeder::class,
             AdminUserSeeder::class,
+            DemoDataSeeder::class,
         ]);
 
         User::firstOrCreate(

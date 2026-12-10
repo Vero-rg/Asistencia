@@ -111,25 +111,6 @@ class DashboardController extends Controller
                 })
                 ->values()
                 ->all(),
-            'recentUsers' => User::query()
-                ->with('role')
-                ->latest()
-                ->take(5)
-                ->get()
-                ->map(fn (User $recentUser): array => [
-                    'id' => $recentUser->id,
-                    'name' => $recentUser->name,
-                    'initials' => $recentUser->initials(),
-                    'photo_url' => $recentUser->photoUrl(),
-                    'position' => $recentUser->position,
-                    'role_name' => $recentUser->role?->name,
-                    'status' => $recentUser->status,
-                    'status_label' => $recentUser->statusLabel(),
-                    'created_label' => $recentUser->created_at?->format('d/m/Y'),
-                    'show_url' => route('users.show', $recentUser),
-                ])
-                ->values()
-                ->all(),
         ]);
     }
 

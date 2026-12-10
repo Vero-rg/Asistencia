@@ -10,6 +10,7 @@ import {
     Clock,
     Delete,
     EditPen,
+    MapLocation,
     MoreFilled,
     Plus,
     Printer,
@@ -284,6 +285,80 @@ const employeeRows = computed(() => {
         })
         .filter((row) => !onlyWithActivity.value || row.hasActivity);
 });
+
+/*
+ * Detalle de los registros del día: cada marca de reloj con la ubicación GPS
+ * capturada en el kiosco. El modal se rearma con el estado vivo para que
+ * cualquier sincronización refresque las horas sin cerrar la ventana.
+ */
+const recordsDialogVisible = ref(false);
+const recordsPreset = reactive({ user_id: null, date: '' });
+
+const recordsRow = computed(
+    () => employeeRows.value.find((row) => row.user.id === recordsPreset.user_id) ?? null,
+);
+
+const recordsDay = computed(
+    () => recordsRow.value?.days.find((day) => day.date === recordsPreset.date) ?? null,
+);
+
+const recordsPunches = computed(() => recordsDay.value?.record?.punches ?? []);
+
+const recordsRegistered = computed(
+    () => recordsPunches.value.filter((punch) => punch.time).length,
+);
+
+const recordsLocated = computed(
+    () => recordsPunches.value.filter((punch) => punch.time && punch.location).length,
+);
+
+function punchCount(day) {
+    return (day.record?.punches ?? []).filter((punch) => punch.time).length;
+}
+
+function punchCountLabel(day) {
+    const total = punchCount(day);
+
+    return total === 1 ? '1 registro' : `${total} registros`;
+}
+
+function dayLocated(day) {
+    return (day.record?.punches ?? []).some((punch) => punch.time && punch.location);
+}
+
+function mapsUrl(location) {
+    if (!location) {
+        return null;
+    }
+
+    return `https://www.google.com/maps?q=${location.lat},${location.lng}`;
+}
+
+function coordLabel(location) {
+    if (!location) {
+        return null;
+    }
+
+    return `${Number(location.lat).toFixed(5)}, ${Number(location.lng).toFixed(5)}`;
+}
+
+function openRecords(employee, day) {
+    recordsPreset.user_id = employee.id;
+    recordsPreset.date = day.date;
+    recordsDialogVisible.value = true;
+}
+
+function editFromRecords() {
+    const row = recordsRow.value;
+    const day = recordsDay.value;
+
+    if (!row || !day) {
+        return;
+    }
+
+    recordsDialogVisible.value = false;
+    openAttendance(row.user, day);
+}
 
 const today = computed(() => props.days.find((day) => day.is_today)?.date ?? props.period.start_date);
 
@@ -663,6 +738,9 @@ function handleCommand(command, employee, day) {
         case 'attendance':
             openAttendance(employee, day);
             break;
+        case 'records':
+            openRecords(employee, day);
+            break;
         case 'toggle-late':
             toggleLateRetardo(day);
             break;
@@ -712,8 +790,6 @@ function openNewIncident() {
                 </p>
 
                 <div class="hero__title-row">
-                    <h1 class="hero__title">{{ period.label }}</h1>
-
                     <el-tooltip
                         :content="
                             navigation.previous
@@ -734,6 +810,31 @@ function openNewIncident() {
                         </a>
                         <span v-else class="pager__btn pager__btn--off" aria-disabled="true">
                             <el-icon :size="14"><ArrowLeftBold /></el-icon>
+                        </span>
+                    </el-tooltip>
+
+                    <h1 class="hero__title">{{ period.label }}</h1>
+
+                    <el-tooltip
+                        :content="
+                            navigation.next
+                                ? `Periodo siguiente · ${navigation.next.label}`
+                                : 'El periodo siguiente se abre cuando cierra el actual'
+                        "
+                        placement="bottom"
+                        :show-after="150"
+                        :hide-after="0"
+                    >
+                        <a
+                            v-if="navigation.next"
+                            class="pager__btn"
+                            :href="navigation.next.url"
+                            :aria-label="`Ir al periodo siguiente: ${navigation.next.label}`"
+                        >
+                            <el-icon :size="14"><ArrowRightBold /></el-icon>
+                        </a>
+                        <span v-else class="pager__btn pager__btn--off" aria-disabled="true">
+                            <el-icon :size="14"><ArrowRightBold /></el-icon>
                         </span>
                     </el-tooltip>
                 </div>
@@ -768,29 +869,6 @@ function openNewIncident() {
                     <strong>{{ period.days }}</strong>
                     <span>días</span>
                 </span>
-
-                <el-tooltip
-                    :content="
-                        navigation.next
-                            ? `Periodo siguiente · ${navigation.next.label}`
-                            : 'El periodo siguiente se abre cuando cierra el actual'
-                    "
-                    placement="bottom"
-                    :show-after="150"
-                    :hide-after="0"
-                >
-                    <a
-                        v-if="navigation.next"
-                        class="pager__btn"
-                        :href="navigation.next.url"
-                        :aria-label="`Ir al periodo siguiente: ${navigation.next.label}`"
-                    >
-                        <el-icon :size="14"><ArrowRightBold /></el-icon>
-                    </a>
-                    <span v-else class="pager__btn pager__btn--off" aria-disabled="true">
-                        <el-icon :size="14"><ArrowRightBold /></el-icon>
-                    </span>
-                </el-tooltip>
             </div>
         </section>
 
@@ -1023,6 +1101,7 @@ function openNewIncident() {
                             <span>Trabajado</span>
                             <span>Extra</span>
                             <span>Estado</span>
+                            <span>Registros</span>
                             <span></span>
                         </div>
 
@@ -1119,6 +1198,21 @@ function openNewIncident() {
                                     </span>
                                 </span>
 
+                                <span class="cell cell--records">
+                                    <button
+                                        v-if="day.record"
+                                        type="button"
+                                        class="record-chip"
+                                        :class="{ 'record-chip--mapped': dayLocated(day) }"
+                                        :aria-label="`Ver ${punchCountLabel(day)} del ${day.weekday_label} ${day.date_label}`"
+                                        @click.stop="openRecords(row.user, day)"
+                                    >
+                                        <el-icon :size="12"><MapLocation /></el-icon>
+                                        {{ punchCount(day) }}
+                                    </button>
+                                    <template v-else>—</template>
+                                </span>
+
                                 <span class="cell cell--info">
                                     <template v-if="day.record">
                                         <span class="cell--info-times">
@@ -1159,6 +1253,14 @@ function openNewIncident() {
                                         <el-dropdown-menu>
                                             <el-dropdown-item command="attendance" :icon="EditPen">
                                                 {{ day.record ? 'Editar asistencia' : 'Registrar asistencia' }}
+                                            </el-dropdown-item>
+
+                                            <el-dropdown-item
+                                                v-if="day.record"
+                                                command="records"
+                                                :icon="MapLocation"
+                                            >
+                                                Ver registros y ubicación
                                             </el-dropdown-item>
 
                                             <el-dropdown-item
@@ -1222,6 +1324,80 @@ function openNewIncident() {
 
         <el-empty v-else :image-size="90" :description="emptyDescription" />
 
+        <el-dialog
+            v-model="recordsDialogVisible"
+            class="ios-dialog record-dialog"
+            width="min(560px, 94vw)"
+            top="6vh"
+            append-to-body
+        >
+            <template #header>
+                <div class="ios-dialog-head">
+                    <span class="ios-dialog-head__icon">
+                        <el-icon :size="17"><MapLocation /></el-icon>
+                    </span>
+                    <div class="ios-dialog-head__text">
+                        <p class="ios-dialog-head__eyebrow">Registros del día</p>
+                        <h2 class="ios-dialog-head__title">
+                            {{ recordsRow?.user.name ?? 'Empleado' }}
+                        </h2>
+                        <p class="ios-dialog-head__hint">
+                            {{ recordsDay?.weekday_label }} {{ recordsDay?.date_label }} ·
+                            {{ recordsRegistered }} de {{ recordsPunches.length }} registros ·
+                            {{ recordsLocated }} con ubicación
+                        </p>
+                    </div>
+                </div>
+            </template>
+
+            <ol v-if="recordsPunches.length" class="record-list">
+                <li v-for="punch in recordsPunches" :key="punch.key" class="record-list__item">
+                    <span class="record-list__label">{{ punch.label }}</span>
+
+                    <span
+                        class="record-list__time"
+                        :class="{ 'record-list__time--empty': !punch.time }"
+                    >
+                        {{ punch.time ?? 'Sin registro' }}
+                    </span>
+
+                    <span v-if="punch.location" class="record-list__place">
+                        <a
+                            class="record-list__link"
+                            :href="mapsUrl(punch.location)"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            <el-icon :size="12"><MapLocation /></el-icon>
+                            {{ coordLabel(punch.location) }}
+                        </a>
+                    </span>
+
+                    <span v-else class="record-list__place record-list__place--empty">
+                        Sin ubicación
+                    </span>
+                </li>
+            </ol>
+
+            <p v-else class="record-list__empty">Este día todavía no tiene marcas de reloj.</p>
+
+            <template #footer>
+                <div class="record-actions">
+                    <button type="button" class="ios-button" @click="recordsDialogVisible = false">
+                        Cerrar
+                    </button>
+                    <button
+                        type="button"
+                        class="ios-button ios-button--primary"
+                        @click="editFromRecords"
+                    >
+                        <el-icon :size="15"><EditPen /></el-icon>
+                        Editar asistencia
+                    </button>
+                </div>
+            </template>
+        </el-dialog>
+
         <AttendanceFormDialog
             v-model="attendanceDialogVisible"
             :record="editingRecord"
@@ -1281,6 +1457,95 @@ function openNewIncident() {
     font-weight: 500;
     color: var(--ios-text-muted);
     white-space: nowrap;
+}
+
+/*
+ * El modal de registros también se monta en <body>: sus estilos van sin `scoped`.
+ */
+.record-dialog .record-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.record-dialog .record-list__item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0.15rem 0.75rem;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--ios-hairline);
+    border-radius: 0.7rem;
+    background: var(--ios-srf-muted);
+}
+
+.record-dialog .record-list__label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--ios-text-2);
+}
+
+.record-dialog .record-list__time {
+    font-size: 0.9rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    color: var(--ios-text);
+}
+
+.record-dialog .record-list__time--empty {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--ios-text-faint);
+}
+
+.record-dialog .record-list__place {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.7rem;
+    color: var(--ios-text-muted);
+}
+
+.record-dialog .record-list__place--empty {
+    font-style: italic;
+    color: var(--ios-text-faint);
+}
+
+.record-dialog .record-list__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ios-accent, #4f46e5);
+    text-decoration: none;
+}
+
+.record-dialog .record-list__link:hover {
+    text-decoration: underline;
+}
+
+.record-dialog .record-list__empty {
+    margin: 0;
+    padding: 1rem;
+    border: 1px dashed var(--ios-hairline);
+    border-radius: 0.7rem;
+    font-size: 0.78rem;
+    text-align: center;
+    color: var(--ios-text-muted);
+}
+
+.record-dialog .record-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
 }
 </style>
 
@@ -1464,7 +1729,7 @@ function openNewIncident() {
     flex-shrink: 0;
 }
 
-/* Flechas para moverse entre periodos: una junto al nombre del periodo y otra al final */
+/* Flechas para moverse entre periodos: ambas rodean al nombre del periodo */
 .pager__btn {
     display: inline-flex;
     align-items: center;
@@ -2064,14 +2329,14 @@ function openNewIncident() {
 }
 
 .grid {
-    min-width: 728px;
+    min-width: 812px;
 }
 
 .grid__head,
 .grid__row {
     display: grid;
     /* Columnas iguales: cubren todo el ancho de la tabla con el mismo espacio entre sí. */
-    grid-template-columns: repeat(7, minmax(88px, 1fr)) 34px;
+    grid-template-columns: repeat(8, minmax(80px, 1fr)) 34px;
     align-items: center;
     gap: 6px;
     padding: 8px 12px;
@@ -2213,7 +2478,7 @@ function openNewIncident() {
 }
 
 .cell--band {
-    grid-column: 2 / 8;
+    grid-column: 2 / 9;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -2340,6 +2605,44 @@ function openNewIncident() {
     justify-content: flex-end;
 }
 
+.cell--records {
+    display: flex;
+    justify-content: center;
+}
+
+.record-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 8px;
+    border: 1px solid var(--ios-hairline);
+    border-radius: 999px;
+    background: var(--ios-srf-soft);
+    font-size: 0.7rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--ios-text-muted);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.record-chip:hover {
+    border-color: var(--ios-tint-line, var(--ios-hairline));
+    background: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
+}
+
+.record-chip:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+}
+
+.record-chip--mapped {
+    border-color: rgba(16, 185, 129, 0.32);
+    background: rgba(16, 185, 129, 0.12);
+    color: #047857;
+}
+
 .more {
     display: inline-flex;
     align-items: center;
@@ -2394,10 +2697,9 @@ function openNewIncident() {
         width: 2px;
     }
 
+    /* En móvil los días ya se muestran junto al rango de fechas del periodo */
     .hero__aside {
-        width: 100%;
-        justify-content: space-between;
-        margin-top: 10px;
+        display: none;
     }
 
     .pager__btn {
@@ -2415,7 +2717,7 @@ function openNewIncident() {
     }
 
     .hero__title-row {
-        gap: 8px;
+        gap: 10px;
         margin-top: 4px;
     }
 
@@ -2615,6 +2917,10 @@ function openNewIncident() {
     }
 
     .cell--time {
+        display: none;
+    }
+
+    .cell--records {
         display: none;
     }
 

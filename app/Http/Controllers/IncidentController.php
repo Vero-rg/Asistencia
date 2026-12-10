@@ -365,20 +365,13 @@ class IncidentController extends Controller
     /**
      * Previous and next periods around the given one, ready to link.
      *
-     * The next period only exists once its first day arrives, so the last
-     * period of the chain has no «next» link.
-     *
-     * @return array{previous: array<string, mixed>, next: array<string, mixed>|null}
+     * @return array{previous: array<string, mixed>, next: array<string, mixed>}
      */
     protected function periodNavigation(PayrollSetting $settings, PayrollPeriod $period): array
     {
-        $next = PayrollPeriod::forDate($settings, $period->end->addDay());
-
         return [
             'previous' => $this->periodLink($settings, PayrollPeriod::forDate($settings, $period->start->subDay())),
-            'next' => $next->start->lessThanOrEqualTo(CarbonImmutable::today())
-                ? $this->periodLink($settings, $next)
-                : null,
+            'next' => $this->periodLink($settings, PayrollPeriod::forDate($settings, $period->end->addDay())),
         ];
     }
 
@@ -905,6 +898,7 @@ class IncidentController extends Controller
             'status' => $record->status,
             'status_label' => $record->statusLabel(),
             'notes' => $record->notes,
+            'punches' => $record->punches(),
             'update_url' => route('incidents.attendance.update', $record),
             'delete_url' => route('incidents.attendance.destroy', $record),
             'late_url' => route('incidents.attendance.late', $record),

@@ -11,6 +11,7 @@ import ElementField from './fields/ElementField.vue';
 import HolidaysModule from './holidays/HolidaysModule.vue';
 import PeriodDetail from './incidents/PeriodDetail.vue';
 import PeriodsModule from './incidents/PeriodsModule.vue';
+import KioskClock from './kiosk/KioskClock.vue';
 import RolesModule from './roles/RolesModule.vue';
 import SchedulesModule from './schedules/SchedulesModule.vue';
 import UsersModule from './users/UsersModule.vue';
@@ -20,6 +21,7 @@ const components = {
     'attendance-clock': AttendanceClock,
     'el-field': ElementField,
     'holidays-module': HolidaysModule,
+    'kiosk-clock': KioskClock,
     'period-detail': PeriodDetail,
     'periods-module': PeriodsModule,
     'roles-module': RolesModule,

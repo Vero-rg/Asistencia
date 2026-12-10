@@ -18,6 +18,13 @@
                 ['label' => 'Horarios de personal', 'route' => 'schedules.index', 'match' => 'schedules.*', 'icon' => 'calendar-clock'],
                 ['label' => 'Días festivos', 'route' => 'holidays.index', 'match' => 'holidays.*', 'icon' => 'flag'],
                 ['label' => 'Roles y permisos', 'route' => 'roles.index', 'match' => 'roles.*', 'icon' => 'shield'],
+                [
+                    'label' => 'Kiosco de asistencia',
+                    'route' => 'kiosk.index',
+                    'match' => 'kiosk.*',
+                    'icon' => 'scan',
+                    'target' => '_blank',
+                ],
             ],
         ],
     ];

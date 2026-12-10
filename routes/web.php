@@ -4,6 +4,7 @@ use App\Http\Controllers\AttendanceClockController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HolidayController;
 use App\Http\Controllers\IncidentController;
+use App\Http\Controllers\KioskController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\StaffScheduleController;
 use App\Http\Controllers\UserController;
@@ -23,6 +24,20 @@ Route::get('/', function () {
  * Las rutas de autenticación (login, logout, recuperación de contraseña,
  * confirmación de contraseña y 2FA) las registra Laravel Fortify / Jetstream.
  */
+
+/*
+ * Kiosco de asistencia: la tablet de la entrada registra la jornada con el
+ * número de empleado, sin sesión iniciada.
+ */
+Route::prefix('kiosco')->name('kiosk.')->group(function () {
+    Route::get('/', [KioskController::class, 'index'])->name('index');
+    Route::post('identificar', [KioskController::class, 'identify'])
+        ->middleware('throttle:60,1')
+        ->name('identify');
+    Route::post('registro', [KioskController::class, 'store'])
+        ->middleware('throttle:60,1')
+        ->name('store');
+});
 
 Route::middleware('auth')->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
