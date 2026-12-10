@@ -188,6 +188,21 @@ function toggleDay(day) {
     }
 }
 
+/**
+ * Mantiene los minutos de comida dentro de rango: el input nativo permite
+ * dejar el campo vacío o escribir fuera de los límites.
+ */
+function clampBreak(day) {
+    const value = Number(day.break_minutes);
+
+    day.break_minutes = Number.isFinite(value) ? Math.min(480, Math.max(0, Math.round(value))) : 0;
+}
+
+function bumpBreak(day, delta) {
+    clampBreak(day);
+    day.break_minutes = Math.min(480, Math.max(0, day.break_minutes + delta));
+}
+
 function applyPreset(preset) {
     form.days.forEach((day) => {
         const isWorkingDay = preset === 'all'
@@ -492,17 +507,41 @@ async function submit() {
                             </div>
 
                             <div class="day-row__field day-row__field--break">
-                                <span class="day-field-label">Comida</span>
-                                <el-input-number
-                                    v-model="day.break_minutes"
-                                    :min="0"
-                                    :max="480"
-                                    :step="15"
-                                    controls-position="right"
-                                    :disabled="!day.is_working_day"
-                                    class="day-control"
-                                />
-                                <span class="day-row__unit">min</span>
+                                <span class="day-field-label">Comida (min)</span>
+                                <div class="ios-stepper ios-stepper--sm">
+                                    <button
+                                        type="button"
+                                        class="ios-stepper__btn"
+                                        :disabled="!day.is_working_day || Number(day.break_minutes) <= 0"
+                                        aria-label="Restar 15 minutos de comida"
+                                        @click="bumpBreak(day, -15)"
+                                    >
+                                        −
+                                    </button>
+
+                                    <input
+                                        v-model.number="day.break_minutes"
+                                        type="number"
+                                        min="0"
+                                        max="480"
+                                        step="15"
+                                        inputmode="numeric"
+                                        class="ios-field ios-stepper__value"
+                                        :disabled="!day.is_working_day"
+                                        aria-label="Minutos de comida"
+                                        @blur="clampBreak(day)"
+                                    >
+
+                                    <button
+                                        type="button"
+                                        class="ios-stepper__btn"
+                                        :disabled="!day.is_working_day || Number(day.break_minutes) >= 480"
+                                        aria-label="Sumar 15 minutos de comida"
+                                        @click="bumpBreak(day, 15)"
+                                    >
+                                        +
+                                    </button>
+                                </div>
                             </div>
 
                             <div class="day-row__total">
@@ -858,14 +897,12 @@ async function submit() {
     width: 100%;
 }
 
-.day-row__fields :deep(.el-date-editor.el-input),
-.day-row__fields :deep(.el-input-number) {
+.day-row__fields :deep(.el-date-editor.el-input) {
     width: 100%;
 }
 
-.day-row__unit {
-    font-size: 0.68rem;
-    color: var(--ios-text-faint);
+.day-row__field--break .ios-stepper {
+    width: 100%;
 }
 
 .day-row__total {
@@ -1091,10 +1128,6 @@ async function submit() {
         letter-spacing: 0.07em;
         text-transform: uppercase;
         color: var(--ios-text-faint);
-    }
-
-    .day-row__unit {
-        display: none;
     }
 
     .weekly-summary__meta {

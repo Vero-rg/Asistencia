@@ -1,5 +1,6 @@
 @props(['value'])
 
-<label {{ $attributes->merge(['class' => 'block text-sm font-medium text-slate-700']) }}>
+<label {{ $attributes->merge(['class' => 'auth-field__label']) }}>
     {{ $value ?? $slot }}
 </label>
+

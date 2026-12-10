@@ -59,15 +59,13 @@ const STATUS_TYPES = {
 };
 
 const orderedPeriods = computed(() => {
+    // Solo existen el periodo actual y los anteriores: no se listan periodos por iniciar.
     const current = periodList.value.filter((period) => period.is_current);
-    const upcoming = periodList.value
-        .filter((period) => period.is_upcoming)
-        .sort((first, second) => first.start_date.localeCompare(second.start_date));
-    const closed = periodList.value
-        .filter((period) => period.is_closed)
+    const previous = periodList.value
+        .filter((period) => !period.is_current)
         .sort((first, second) => second.start_date.localeCompare(first.start_date));
 
-    return [...current, ...upcoming, ...closed];
+    return [...current, ...previous];
 });
 
 const currentPeriod = computed(
@@ -232,7 +230,8 @@ function shortDate(isoDate) {
                 <div>
                     <h2 class="panel__title">Periodos de nómina</h2>
                     <p class="panel__hint">
-                        Haz clic en un periodo para ver la asistencia de cada persona.
+                        Haz clic en un periodo para ver la asistencia de cada persona. Solo verás el periodo actual y
+                        los anteriores; el siguiente se registra cuando inicia.
                     </p>
                 </div>
 
@@ -382,7 +381,10 @@ function shortDate(isoDate) {
                 </section>
 
                 <section class="config__block">
-                    <p class="config__label">Día de pago</p>
+                    <div class="config__block-head">
+                        <p class="config__label">Día de pago</p>
+                        <span class="ios-chip">Solo informativo</span>
+                    </div>
 
                     <div class="config__row">
                         <el-select v-model="form.payment_weekday" class="config__select">
@@ -399,7 +401,9 @@ function shortDate(isoDate) {
 
                     <p class="config__hint">
                         El pago se programa para el primer
-                        {{ weekdayLabel(form.payment_weekday) || 'día hábil' }} después del cierre del periodo.
+                        {{ weekdayLabel(form.payment_weekday) || 'día hábil' }} después del cierre del periodo. Este
+                        dato es solo informativo: no cambia el corte del periodo ni el cálculo de horas, retardos o
+                        incidencias.
                     </p>
                 </section>
 
@@ -474,6 +478,7 @@ function shortDate(isoDate) {
                     <el-icon :size="14"><Van /></el-icon>
                     <span>
                         Los periodos se cierran solos a las 23:59 del último día y el siguiente se abre a las 00:00.
+                        No se crean periodos por adelantado.
                     </span>
                 </p>
 

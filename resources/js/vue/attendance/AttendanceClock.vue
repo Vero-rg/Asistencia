@@ -79,6 +79,11 @@ const scheduleLabel = computed(() => {
         return 'Sin horario asignado';
     }
 
+    // Quien tiene horario y hoy no le toca trabajar ve su día de descanso.
+    if (schedule.is_working_day === false) {
+        return `${schedule.name} · Día de descanso`;
+    }
+
     return schedule.time_range ? `${schedule.name} · ${schedule.time_range}` : schedule.name;
 });
 

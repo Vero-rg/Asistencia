@@ -267,6 +267,11 @@ async function submit() {
     gap: 0 18px;
 }
 
+/* Mismo aire que en el diálogo de asistencia entre el aviso y los campos */
+.incident-form > p.ios-note {
+    margin: 0 0 1.25rem;
+}
+
 .field-full {
     width: 100%;
 }

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
-import { Lock } from '@element-plus/icons-vue';
+import { CircleCheck, Loading, Lock } from '@element-plus/icons-vue';
 
 import { errorMessage, fieldErrors, sendJson } from './api';
 
@@ -186,12 +186,26 @@ async function submit() {
 <template>
     <el-dialog
         v-model="visible"
-        :title="dialogTitle"
+        class="ios-dialog role-dialog"
         width="min(900px, 96vw)"
         top="4vh"
         :close-on-click-modal="false"
-        class="role-dialog"
     >
+        <template #header>
+            <div class="ios-dialog-head">
+                <span class="ios-dialog-head__icon">
+                    <el-icon :size="17"><Lock /></el-icon>
+                </span>
+                <div class="ios-dialog-head__text">
+                    <p class="ios-dialog-head__eyebrow">Roles y permisos</p>
+                    <h2 class="ios-dialog-head__title">{{ dialogTitle }}</h2>
+                    <p class="ios-dialog-head__hint">
+                        Define el nombre del rol y marca lo que su personal puede ver y hacer en cada módulo.
+                    </p>
+                </div>
+            </div>
+        </template>
+
         <el-form
             ref="formRef"
             :model="form"
@@ -295,10 +309,22 @@ async function submit() {
         </el-form>
 
         <template #footer>
-            <el-button @click="visible = false">Cancelar</el-button>
-            <el-button type="primary" :loading="submitting" @click="submit">
-                {{ isEditing ? 'Guardar cambios' : 'Crear rol' }}
-            </el-button>
+            <div class="ios-dialog__actions">
+                <button type="button" class="ios-button ios-button--secondary" @click="visible = false">
+                    Cancelar
+                </button>
+
+                <button
+                    type="button"
+                    class="ios-button ios-button--primary"
+                    :disabled="submitting"
+                    @click="submit"
+                >
+                    <el-icon v-if="submitting" :size="15" class="is-spinning"><Loading /></el-icon>
+                    <el-icon v-else :size="15"><CircleCheck /></el-icon>
+                    <span>{{ isEditing ? 'Guardar cambios' : 'Crear rol' }}</span>
+                </button>
+            </div>
         </template>
     </el-dialog>
 </template>
@@ -354,7 +380,7 @@ async function submit() {
 
 .permissions-card__hint {
     margin: 2px 0 0;
-    font-size: 0.76rem;
+    font-size: 0.8rem;
     color: var(--ios-text-faint);
 }
 
@@ -408,7 +434,7 @@ async function submit() {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: 0.82rem;
+    font-size: 0.88rem;
     font-weight: 650;
     color: var(--ios-text-deep);
 }
@@ -424,7 +450,7 @@ async function submit() {
     padding: 1px 8px;
     border-radius: 999px;
     background: var(--ios-srf-alt);
-    font-size: 0.66rem;
+    font-size: 0.7rem;
     font-weight: 700;
     color: var(--ios-text-muted);
 }
@@ -439,24 +465,25 @@ async function submit() {
 .module-card__item {
     height: auto;
     align-items: flex-start;
-    padding: 3px 0;
+    padding: 4px 0;
 }
 
 .module-card__item :deep(.el-checkbox__label) {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 2px;
     white-space: normal;
 }
 
 .module-card__name {
-    font-size: 0.8rem;
+    font-size: 0.9rem;
     font-weight: 500;
+    line-height: 1.35;
     color: var(--ios-text-2);
 }
 
 .module-card__key {
-    font-size: 0.66rem;
+    font-size: 0.72rem;
     color: var(--ios-text-faint);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -490,9 +517,27 @@ async function submit() {
     max-height: 92vh;
 }
 
-:global(.role-dialog .el-dialog__body) {
+:global(html .ios-dialog.role-dialog .el-dialog__header),
+:global(html .ios-dialog.role-dialog .el-dialog__footer) {
+    flex: 0 0 auto;
+}
+
+:global(html .ios-dialog.role-dialog .el-dialog__body) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
+}
+
+.is-spinning {
+    animation: role-spin 0.9s linear infinite;
+}
+
+@keyframes role-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 @media (max-width: 720px) {

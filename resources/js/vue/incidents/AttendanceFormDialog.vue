@@ -369,6 +369,11 @@ async function submit() {
     gap: 0 18px;
 }
 
+/* El aviso de incidencia necesita aire respecto a los campos de empleado y fecha */
+.attendance-form > p.ios-note {
+    margin: 0 0 1.25rem;
+}
+
 .field-full {
     width: 100%;
 }

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Actions\Incidents\BuildPayrollSheet;
+use App\Actions\Incidents\BuildReceiptSheet;
 use App\Models\AttendanceRecord;
 use App\Models\Incident;
 use App\Models\IncidentComment;
@@ -141,7 +141,7 @@ class IncidentManagementTest extends TestCase
         $this->assertSame('Miércoles', $props['settings']['payment_weekday_label']);
         $this->assertSame(route('incidents.settings.update'), $props['settingsUrl']);
 
-        $this->assertCount(10, $props['periods']);
+        $this->assertCount(7, $props['periods']);
 
         $current = $props['periods'][6];
         $this->assertSame('2026-11-30', $current['start_date']);
@@ -159,9 +159,12 @@ class IncidentManagementTest extends TestCase
             $current['url'],
         );
 
-        $this->assertTrue($props['periods'][0]['is_closed']);
-        $this->assertTrue($props['periods'][9]['is_upcoming']);
         $this->assertSame($current['key'], $props['currentPeriodKey']);
+        $this->assertSame($current['key'], $props['periods'][6]['key']);
+
+        // Solo el periodo actual y los anteriores: no hay periodos por iniciar.
+        $this->assertTrue($props['periods'][0]['is_closed']);
+        $this->assertFalse(collect($props['periods'])->contains(fn (array $period): bool => $period['is_upcoming']));
     }
 
     public function test_period_status_turns_closed_after_the_last_day(): void
@@ -232,48 +235,64 @@ class IncidentManagementTest extends TestCase
             $props['urls']['refresh'],
         );
         $this->assertSame(
-            route('incidents.period.prenomina', ['start' => '2026-11-30', 'end' => '2026-12-06']),
-            $props['urls']['prenomina'],
+            route('incidents.period.recibos', ['start' => '2026-11-30', 'end' => '2026-12-06']),
+            $props['urls']['recibos'],
         );
     }
 
     public function test_the_period_grid_links_the_previous_and_next_period(): void
     {
-        $props = $this->periodProps();
+        // Un periodo ya cerrado sí tiene «siguiente», porque ese ya inició.
+        $props = $this->periodProps('2026-11-23', '2026-11-29');
 
         $previous = $props['navigation']['previous'];
         $next = $props['navigation']['next'];
 
-        $this->assertSame('2026-11-23', $previous['start_date']);
-        $this->assertSame('2026-11-29', $previous['end_date']);
+        $this->assertSame('2026-11-16', $previous['start_date']);
+        $this->assertSame('2026-11-22', $previous['end_date']);
         $this->assertSame(
-            route('incidents.period', ['start' => '2026-11-23', 'end' => '2026-11-29']),
+            route('incidents.period', ['start' => '2026-11-16', 'end' => '2026-11-22']),
             $previous['url'],
         );
         $this->assertNotEmpty($previous['label']);
 
-        $this->assertSame('2026-12-07', $next['start_date']);
-        $this->assertSame('2026-12-13', $next['end_date']);
+        $this->assertSame('2026-11-30', $next['start_date']);
+        $this->assertSame('2026-12-06', $next['end_date']);
         $this->assertSame(
-            route('incidents.period', ['start' => '2026-12-07', 'end' => '2026-12-13']),
+            route('incidents.period', ['start' => '2026-11-30', 'end' => '2026-12-06']),
             $next['url'],
         );
-        $this->assertTrue($next['is_upcoming']);
+        $this->assertTrue($next['is_current']);
+    }
+
+    public function test_the_current_period_has_no_next_period_until_it_starts(): void
+    {
+        $props = $this->periodProps();
+
+        $this->assertTrue($props['period']['is_current']);
+        $this->assertNull($props['navigation']['next']);
+        $this->assertSame('2026-11-23', $props['navigation']['previous']['start_date']);
+
+        // Cuando la semana termina, el periodo siguiente ya existe y se puede abrir.
+        Carbon::setTestNow(Carbon::parse('2026-12-07 00:05:00'));
+
+        $this->assertSame('2026-12-07', $this->periodProps()['navigation']['next']['start_date']);
     }
 
     public function test_semimonthly_navigation_crosses_the_month_boundary(): void
     {
         PayrollSetting::current()->update(['frequency' => PayrollSetting::FREQUENCY_SEMIMONTHLY]);
 
-        $props = $this->periodProps('2026-12-01', '2026-12-15');
+        // La 2ª quincena de noviembre ya cerró, así que la 1ª de diciembre es la actual.
+        $props = $this->periodProps('2026-11-16', '2026-11-30');
 
-        $this->assertSame('2026-11-16', $props['navigation']['previous']['start_date']);
-        $this->assertSame('2026-11-30', $props['navigation']['previous']['end_date']);
-        $this->assertSame('2026-12-16', $props['navigation']['next']['start_date']);
-        $this->assertSame('2026-12-31', $props['navigation']['next']['end_date']);
+        $this->assertSame('2026-11-01', $props['navigation']['previous']['start_date']);
+        $this->assertSame('2026-11-15', $props['navigation']['previous']['end_date']);
+        $this->assertSame('2026-12-01', $props['navigation']['next']['start_date']);
+        $this->assertSame('2026-12-15', $props['navigation']['next']['end_date']);
     }
 
-    public function test_the_prenomina_sheet_groups_the_period_by_employee(): void
+    public function test_the_receipts_sheet_groups_the_period_by_employee(): void
     {
         Incident::create([
             ...$this->incidentPayload(),
@@ -283,13 +302,13 @@ class IncidentManagementTest extends TestCase
 
         AttendanceRecord::create($this->attendancePayload());
 
-        $response = $this->get(route('incidents.period.prenomina', [
+        $response = $this->get(route('incidents.period.recibos', [
             'start' => '2026-11-30',
             'end' => '2026-12-06',
         ]));
 
         $response->assertOk()
-            ->assertSee('Prenómina')
+            ->assertSee('Recibos')
             ->assertSee('Brenda Salas')
             ->assertSee('Días a pagar')
             ->assertSee('Imprimir / PDF')
@@ -307,7 +326,7 @@ class IncidentManagementTest extends TestCase
             'created_by' => $this->admin->id,
         ]);
 
-        $html = $this->get(route('incidents.period.prenomina', [
+        $html = $this->get(route('incidents.period.recibos', [
             'start' => '2026-11-30',
             'end' => '2026-12-06',
         ]))->assertOk()->getContent();
@@ -316,14 +335,14 @@ class IncidentManagementTest extends TestCase
         $this->assertMatchesRegularExpression('/Días a pagar<\/p>\s*<p[^>]*>0<\/p>/u', $html);
     }
 
-    public function test_the_prenomina_sheet_can_be_grouped_by_day(): void
+    public function test_the_receipts_sheet_can_be_grouped_by_day(): void
     {
         Incident::create([
             ...$this->incidentPayload(),
             'created_by' => $this->admin->id,
         ]);
 
-        $this->get(route('incidents.period.prenomina', [
+        $this->get(route('incidents.period.recibos', [
             'start' => '2026-11-30',
             'end' => '2026-12-06',
             'vista' => 'dia',
@@ -334,7 +353,7 @@ class IncidentManagementTest extends TestCase
             ->assertSee('Brenda Salas');
     }
 
-    public function test_the_prenomina_sheet_only_includes_the_selected_days(): void
+    public function test_the_receipts_sheet_only_includes_the_selected_days(): void
     {
         Incident::create([
             ...$this->incidentPayload(['occurred_on' => '2026-12-01']),
@@ -345,7 +364,7 @@ class IncidentManagementTest extends TestCase
             'created_by' => $this->admin->id,
         ]);
 
-        $response = $this->get(route('incidents.period.prenomina', [
+        $response = $this->get(route('incidents.period.recibos', [
             'start' => '2026-11-30',
             'end' => '2026-12-06',
             'vista' => 'dia',
@@ -358,13 +377,71 @@ class IncidentManagementTest extends TestCase
             ->assertSee('1 de 7');
     }
 
-    public function test_the_prenomina_sheet_rejects_an_unknown_view(): void
+    public function test_the_receipts_sheet_rejects_an_unknown_view(): void
     {
-        $this->get(route('incidents.period.prenomina', [
+        $this->get(route('incidents.period.recibos', [
             'start' => '2026-11-30',
             'end' => '2026-12-06',
             'vista' => 'semanal',
         ]))->assertSessionHasErrors('vista');
+    }
+
+    public function test_the_receipts_include_every_person_even_without_activity(): void
+    {
+        $response = $this->get(route('incidents.period.recibos', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+        ]));
+
+        $response->assertOk()
+            ->assertSee($this->employee->name)
+            ->assertSee($this->admin->name)
+            ->assertSee('2 de 2 personas incluidas.')
+            ->assertSee('Sin registros ni incidencias en los días seleccionados.');
+    }
+
+    public function test_the_receipts_can_be_limited_to_the_selected_people(): void
+    {
+        $response = $this->get(route('incidents.period.recibos', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+            'personas' => 1,
+            'empleados' => [$this->employee->id],
+        ]));
+
+        $response->assertOk()
+            ->assertSee($this->employee->name)
+            ->assertSee('1 de 2 personas incluidas.');
+
+        $sheet = app(BuildReceiptSheet::class)->execute($this->periodProps(), 'empleado', [], [$this->employee->id]);
+
+        $this->assertCount(1, $sheet['by_employee']);
+        $this->assertSame($this->employee->name, $sheet['by_employee'][0]['user']['name']);
+    }
+
+    public function test_the_receipts_can_show_only_the_people_with_activity(): void
+    {
+        AttendanceRecord::create($this->attendancePayload());
+
+        $this->get(route('incidents.period.recibos', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+            'solo_actividad' => 1,
+        ]))
+            ->assertOk()
+            ->assertSee($this->employee->name)
+            ->assertSee('1 de 2 personas incluidas.');
+    }
+
+    public function test_the_receipts_can_be_emptied_by_unchecking_every_person(): void
+    {
+        $this->get(route('incidents.period.recibos', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+            'personas' => 1,
+        ]))
+            ->assertOk()
+            ->assertSee('No hay personas incluidas en los recibos');
     }
 
     public function test_payroll_periods_can_be_switched_to_fortnightly(): void
@@ -481,7 +558,7 @@ class IncidentManagementTest extends TestCase
         $this->assertSame(0, $this->periodProps()['summary']['retardos_count']);
     }
 
-    public function test_the_prenomina_flags_retardos_outside_the_tolerance(): void
+    public function test_the_receipts_flags_retardos_outside_the_tolerance(): void
     {
         $this->giveEmployeeTheMorningSchedule();
 
@@ -493,7 +570,7 @@ class IncidentManagementTest extends TestCase
             'meal_in' => null,
         ]));
 
-        $this->get(route('incidents.period.prenomina', [
+        $this->get(route('incidents.period.recibos', [
             'start' => '2026-11-30',
             'end' => '2026-12-06',
         ]))->assertOk()->assertSee('Entrada 08:30')->assertSee('+30 min');
@@ -503,10 +580,118 @@ class IncidentManagementTest extends TestCase
             'tolerance_minutes' => 40,
         ])->assertOk();
 
-        $this->get(route('incidents.period.prenomina', [
+        $this->get(route('incidents.period.recibos', [
             'start' => '2026-11-30',
             'end' => '2026-12-06',
         ]))->assertOk()->assertDontSee('Entrada 08:30');
+    }
+
+    public function test_a_retardo_can_be_removed_and_marked_again(): void
+    {
+        $this->giveEmployeeTheMorningSchedule();
+
+        $record = AttendanceRecord::create($this->attendancePayload([
+            'check_in' => '08:30',
+            'check_out' => '16:00',
+            'meal_out' => null,
+            'meal_in' => null,
+        ]));
+
+        $this->assertSame(1, $this->periodProps()['summary']['retardos_count']);
+        $this->assertSame(30, $this->periodProps()['attendance'][0]['late_minutes']);
+
+        $this->patchJson("/incidencias/asistencia/{$record->id}/retardo", ['waived' => true])
+            ->assertOk()
+            ->assertJsonPath('message', 'Se quitó el retardo de ese día.')
+            ->assertJsonPath('record.late_exceeds', false)
+            ->assertJsonPath('record.late_waived', true)
+            ->assertJsonPath('record.late_waivable', true)
+            ->assertJsonPath('record.status_label', 'Presente')
+            ->assertJsonPath('record.check_in', '08:30');
+
+        $this->assertDatabaseHas('attendance_records', [
+            'id' => $record->id,
+            'late_waived' => true,
+            'status' => AttendanceRecord::STATUS_PRESENT,
+        ]);
+
+        // Sin retardo: no cuenta en el resumen ni aparece en los recibos.
+        $props = $this->periodProps();
+        $this->assertFalse($props['attendance'][0]['late_exceeds']);
+        $this->assertSame(0, $props['summary']['retardos_count']);
+        $this->assertSame(0, $props['summary']['late_minutes']);
+
+        $this->get(route('incidents.period.recibos', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+        ]))->assertOk()->assertDontSee('Entrada 08:30')->assertSee('Presente');
+
+        $this->patchJson("/incidencias/asistencia/{$record->id}/retardo", ['waived' => false])
+            ->assertOk()
+            ->assertJsonPath('message', 'El retardo volvió a contar.')
+            ->assertJsonPath('record.late_exceeds', true)
+            ->assertJsonPath('record.late_waived', false)
+            ->assertJsonPath('record.status_label', 'Retardo');
+
+        $this->assertSame(1, $this->periodProps()['summary']['retardos_count']);
+    }
+
+    public function test_correcting_the_check_in_marks_the_retardo_again(): void
+    {
+        $this->giveEmployeeTheMorningSchedule();
+
+        $record = AttendanceRecord::create($this->attendancePayload());
+
+        $this->patchJson("/incidencias/asistencia/{$record->id}/retardo", ['waived' => true])->assertOk();
+
+        $this->putJson("/incidencias/asistencia/{$record->id}", $this->attendancePayload([
+            'check_in' => '09:20',
+        ]))->assertOk()
+            ->assertJsonPath('record.late_waived', false)
+            ->assertJsonPath('record.late_exceeds', true);
+    }
+
+    public function test_the_retardo_flag_requires_a_boolean_value(): void
+    {
+        $record = AttendanceRecord::create($this->attendancePayload());
+
+        $this->patchJson("/incidencias/asistencia/{$record->id}/retardo", [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('waived');
+    }
+
+    public function test_vacaciones_and_incapacidad_laboral_use_their_own_tone_in_the_receipts(): void
+    {
+        Incident::create([
+            ...$this->incidentPayload([
+                'type' => Incident::TYPE_VACACIONES,
+                'occurred_on' => '2026-12-01',
+            ]),
+            'created_by' => $this->admin->id,
+        ]);
+
+        Incident::create([
+            ...$this->incidentPayload([
+                'type' => Incident::TYPE_INCAPACIDAD_LABORAL,
+                'occurred_on' => '2026-12-02',
+            ]),
+            'created_by' => $this->admin->id,
+        ]);
+
+        $html = $this->get(route('incidents.period.recibos', [
+            'start' => '2026-11-30',
+            'end' => '2026-12-06',
+        ]))->assertOk()->getContent();
+
+        // Vacaciones en amarillo e incapacidad laboral en morado.
+        $this->assertMatchesRegularExpression(
+            '/class="[^"]*bg-amber-50 text-amber-700 ring-amber-200[^"]*"\s*>\s*Vacaciones/u',
+            $html,
+        );
+        $this->assertMatchesRegularExpression(
+            '/class="[^"]*bg-violet-50 text-violet-700 ring-violet-200[^"]*"\s*>\s*Incapacidad laboral/u',
+            $html,
+        );
     }
 
     public function test_an_incident_can_be_registered(): void
@@ -805,8 +990,9 @@ class IncidentManagementTest extends TestCase
             'created_by' => $this->admin->id,
         ]);
 
-        $sheet = app(BuildPayrollSheet::class)->execute($this->periodProps(), 'empleado');
-        $row = collect($sheet['by_employee'][0]['rows'])->firstWhere('date', '2026-12-03');
+        $sheet = app(BuildReceiptSheet::class)->execute($this->periodProps(), 'empleado');
+        $employee = collect($sheet['by_employee'])->firstWhere('user.name', 'Brenda Salas');
+        $row = collect($employee['rows'])->firstWhere('date', '2026-12-03');
 
         $this->assertSame('Día de descanso', $row['status']['label']);
         $this->assertSame('emerald', $row['status']['tone']);
@@ -834,10 +1020,11 @@ class IncidentManagementTest extends TestCase
             'created_by' => $this->admin->id,
         ]);
 
-        $sheet = app(BuildPayrollSheet::class)
+        $sheet = app(BuildReceiptSheet::class)
             ->execute($this->periodProps(), 'empleado');
 
-        $rows = collect($sheet['by_employee'][0]['rows'])->keyBy('date');
+        $employee = collect($sheet['by_employee'])->firstWhere('user.name', 'Brenda Salas');
+        $rows = collect($employee['rows'])->keyBy('date');
 
         $this->assertTrue($rows['2026-12-01']['is_paid']);
         $this->assertFalse($rows['2026-12-02']['is_paid']);

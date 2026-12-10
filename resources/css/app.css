@@ -2,6 +2,7 @@
 @import './ios.css';
 @import './dark.css';
 @import './sidebar.css';
+@import './auth.css';
 
 @plugin '@tailwindcss/forms';
 

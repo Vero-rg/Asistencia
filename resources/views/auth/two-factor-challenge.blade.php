@@ -4,14 +4,16 @@
             <x-authentication-card-logo />
         </x-slot>
 
-        <h1 class="text-xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">Verificación en dos pasos</h1>
+        <div class="auth-head">
+            <h1 class="auth-title">Verificación en dos pasos</h1>
+        </div>
 
         <div x-data="{ recovery: false }">
-            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400" x-show="! recovery">
+            <p class="auth-sub mt-1" x-show="! recovery">
                 Confirma el acceso con el código que muestra tu aplicación de autenticación.
             </p>
 
-            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400" x-cloak x-show="recovery">
+            <p class="auth-sub mt-1" x-cloak x-show="recovery">
                 Confirma el acceso con uno de tus códigos de recuperación de emergencia.
             </p>
 
@@ -31,7 +33,7 @@
                 </div>
 
                 <div class="mt-4 flex items-center justify-end">
-                    <button type="button" class="cursor-pointer text-sm text-gray-600 underline hover:text-gray-900 dark:text-gray-400"
+                    <button type="button" class="auth-link auth-link--sm cursor-pointer"
                                     x-show="! recovery"
                                     x-on:click="
                                         recovery = true;
@@ -40,7 +42,7 @@
                         Usar un código de recuperación
                     </button>
 
-                    <button type="button" class="cursor-pointer text-sm text-gray-600 underline hover:text-gray-900 dark:text-gray-400"
+                    <button type="button" class="auth-link auth-link--sm cursor-pointer"
                                     x-cloak
                                     x-show="recovery"
                                     x-on:click="

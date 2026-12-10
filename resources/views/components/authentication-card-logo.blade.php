@@ -1,8 +1,13 @@
-<a href="{{ url('/') }}" class="flex flex-col items-center gap-3">
-    <span class="flex size-14 items-center justify-center rounded-2xl bg-indigo-600 text-xl font-bold text-white shadow-sm">
-        {{ mb_substr(config('app.name', 'A'), 0, 1) }}
+@props(['compact' => true])
+
+{{-- La marca sólo se ve en la tarjeta cuando no hay panel lateral (móvil). --}}
+<a href="{{ url('/') }}" class="auth-lockup" aria-label="{{ config('app.name', 'Asistencia') }}">
+    <span class="auth-lockup__mark" aria-hidden="true">
+        <x-icon name="calendar-clock" />
     </span>
-    <span class="text-lg font-semibold tracking-tight text-gray-900 dark:text-gray-100">
-        {{ config('app.name', 'Asistencia') }}
+    <span class="auth-lockup__text">
+        <span class="auth-lockup__name">{{ config('app.name', 'Asistencia') }}</span>
+        <span class="auth-lockup__hint">Control de asistencia</span>
     </span>
 </a>
+

@@ -7,7 +7,7 @@ use App\Models\Schedule;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
-class BuildPayrollSheet
+class BuildReceiptSheet
 {
     /**
      * Incident types that keep the day payable even without an attendance record.
@@ -21,13 +21,14 @@ class BuildPayrollSheet
     ];
 
     /**
-     * Build the prenomina payload from the period grid data.
+     * Build the receipts payload from the period grid data.
      *
      * @param  array<string, mixed>  $periodData  Payload returned by IncidentController::periodData()
      * @param  array<int, string>  $dates  Selected dates (YYYY-MM-DD); empty means every day of the period
+     * @param  array<int, int>|null  $employeeIds  People to include; null means everyone, an empty list means nobody
      * @return array<string, mixed>
      */
-    public function execute(array $periodData, string $view, array $dates = []): array
+    public function execute(array $periodData, string $view, array $dates = [], ?array $employeeIds = null): array
     {
         $days = collect($periodData['days']);
 
@@ -36,7 +37,14 @@ class BuildPayrollSheet
         }
 
         $days = $days->values();
-        $users = collect($periodData['users'])->keyBy('id');
+        $users = collect($periodData['users'])
+            ->keyBy('id')
+            ->when(
+                $employeeIds !== null,
+                fn (Collection $people): Collection => $people->filter(
+                    fn (array $user): bool => in_array((int) $user['id'], $employeeIds, true),
+                ),
+            );
         $attendance = collect($periodData['attendance'])->keyBy(
             fn (array $row): string => $row['user_id'].'|'.$row['date'],
         );
@@ -123,7 +131,10 @@ class BuildPayrollSheet
     }
 
     /**
-     * One entry per employee with their selected days, payable days and incidents.
+     * One entry per person with their selected days, payable days and incidents.
+     *
+     * Every person included in the receipts gets a section, even when they have no
+     * activity at all, so the document always covers the whole staff.
      *
      * @param  Collection<int, array<string, mixed>>  $days
      * @param  Collection<int, array<string, mixed>>  $users
@@ -134,7 +145,7 @@ class BuildPayrollSheet
     protected function groupByEmployee(Collection $days, Collection $users, Collection $attendance, Collection $incidents): array
     {
         return $users
-            ->map(function (array $user) use ($days, $attendance, $incidents): ?array {
+            ->map(function (array $user) use ($days, $attendance, $incidents): array {
                 $rows = $days
                     ->map(function (array $day) use ($user, $attendance, $incidents): ?array {
                         $key = $user['id'].'|'.$day['date'];
@@ -157,10 +168,6 @@ class BuildPayrollSheet
                     })
                     ->filter()
                     ->values();
-
-                if ($rows->isEmpty()) {
-                    return null;
-                }
 
                 $worked = $rows->sum(fn (array $row): int => (int) ($row['record']['worked_minutes'] ?? 0));
                 $overtime = $rows->sum(fn (array $row): int => (int) ($row['record']['overtime_minutes'] ?? 0));
@@ -186,7 +193,6 @@ class BuildPayrollSheet
                     ],
                 ];
             })
-            ->filter()
             ->sortBy(fn (array $row): string => $row['user']['name'])
             ->values()
             ->all();
@@ -210,9 +216,9 @@ class BuildPayrollSheet
                     Incident::STATUS_REJECTED => ['Falta injustificada', 'rose'],
                     default => ['Falta por justificar', 'amber'],
                 },
-                Incident::TYPE_VACACIONES => [$absence['type_label'], 'violet'],
+                Incident::TYPE_VACACIONES => [$absence['type_label'], 'amber'],
                 Incident::TYPE_DESCANSO => [$absence['type_label'], 'emerald'],
-                Incident::TYPE_INCAPACIDAD_LABORAL => [$absence['type_label'], 'teal'],
+                Incident::TYPE_INCAPACIDAD_LABORAL => [$absence['type_label'], 'violet'],
                 Incident::TYPE_INCAPACIDAD_GENERAL => [$absence['type_label'], 'slate'],
                 Incident::TYPE_PERMISO_CON_GOCE => [$absence['type_label'], 'sky'],
                 Incident::TYPE_PERMISO_SIN_GOCE => [$absence['type_label'], 'orange'],

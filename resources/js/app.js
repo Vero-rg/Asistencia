@@ -79,8 +79,44 @@ document.querySelectorAll('[data-toggle-password]').forEach((button) => {
         }
 
         const showPassword = input.type === 'password';
+        const label = showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña';
 
         input.type = showPassword ? 'text' : 'password';
         button.setAttribute('aria-pressed', showPassword ? 'true' : 'false');
+        button.setAttribute('aria-label', label);
+        button.setAttribute('title', label);
     });
 });
+
+/**
+ * Formularios de autenticación: bloquea el botón mientras se envía para
+ * evitar dobles envíos y muestra el indicador de carga.
+ */
+const resetAuthForms = () => {
+    document.querySelectorAll('[data-auth-form]').forEach((form) => {
+        form.removeAttribute('aria-busy');
+
+        form.querySelectorAll('[data-auth-submit]').forEach((button) => {
+            button.disabled = false;
+            delete button.dataset.loading;
+        });
+    });
+};
+
+document.querySelectorAll('[data-auth-form]').forEach((form) => {
+    form.addEventListener('submit', () => {
+        const button = form.querySelector('[data-auth-submit]');
+
+        if (!button) {
+            return;
+        }
+
+        form.setAttribute('aria-busy', 'true');
+        button.dataset.loading = 'true';
+        button.disabled = true;
+    });
+});
+
+/* Al volver con el botón "atrás" el navegador puede restaurar el estado. */
+window.addEventListener('pageshow', resetAuthForms);
+

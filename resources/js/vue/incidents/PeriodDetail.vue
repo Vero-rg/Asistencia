@@ -91,6 +91,7 @@ const search = ref('');
 const refreshing = ref(false);
 const busyKey = ref(null);
 const summaryOpen = ref(false);
+const lateOpenKey = ref(null);
 const selectedDates = ref(props.days.map((day) => day.date));
 const onlyWithActivity = ref(false);
 
@@ -160,6 +161,38 @@ function lateHint(day) {
     return `Entrada ${record.check_in} · horario ${scheduled} · tolerancia ${tolerance} min · retardo de ${record.late_label}`;
 }
 
+/**
+ * Detail of the retardo, shown on hover or by tapping the clock.
+ */
+function lateDetail(day) {
+    const record = day.record;
+
+    if (!record?.late_exceeds) {
+        return null;
+    }
+
+    return {
+        label: `Retardo de ${record.late_label ?? '—'}`,
+        entry: `Entrada ${record.check_in ?? '—'} · horario ${record.scheduled_start_label ?? '—'}`,
+        tolerance: `Tolerancia ${record.tolerance_minutes ?? toleranceMinutes.value} min`,
+    };
+}
+
+function openLate(key) {
+    lateOpenKey.value = key;
+}
+
+function closeLate() {
+    lateOpenKey.value = null;
+}
+
+/**
+ * Any click outside the late chip closes its detail.
+ */
+function handleDocumentClick() {
+    closeLate();
+}
+
 const allDatesSelected = computed(() => selectedDates.value.length === props.days.length);
 
 const visibleDays = computed(() => props.days.filter((day) => selectedDates.value.includes(day.date)));
@@ -182,14 +215,14 @@ const dayFilterLabel = computed(() => {
     return `${selectedDates.value.length} de ${props.days.length} días`;
 });
 
-const prenominaUrl = computed(() => {
+const receiptsUrl = computed(() => {
     const params = new URLSearchParams({ vista: 'empleado' });
 
     if (!allDatesSelected.value) {
         selectedDates.value.forEach((date) => params.append('dias[]', date));
     }
 
-    return `${props.urls.prenomina}?${params.toString()}`;
+    return `${props.urls.recibos}?${params.toString()}`;
 });
 
 function toggleDate(date) {
@@ -286,9 +319,9 @@ function tone(incident) {
     return {
         permiso_con_goce: 'sky',
         permiso_sin_goce: 'orange',
-        vacaciones: 'violet',
+        vacaciones: 'amber',
         descanso: 'emerald',
-        incapacidad_laboral: 'teal',
+        incapacidad_laboral: 'violet',
         incapacidad_general: 'slate',
     }[incident.type] ?? 'slate';
 }
@@ -330,10 +363,18 @@ function dayStatus(day) {
     }
 
     if (!day.is_working_day) {
-        return { label: 'Descanso', tone: 'slate' };
+        return { label: 'Día de descanso', tone: 'emerald' };
     }
 
     return { label: day.is_future ? 'Por venir' : 'Sin registro', tone: 'slate' };
+}
+
+/**
+ * Día de descanso: el empleado tiene horario asignado y ese día no le toca
+ * trabajar. Se marca como tal salvo que haya asistencia o incidencia que mostrar.
+ */
+function isRestDay(day) {
+    return day.has_schedule && !day.is_working_day && !day.record && !day.incident;
 }
 
 async function refresh(silent = true) {
@@ -416,6 +457,7 @@ function handleAttendanceRegistered() {
 onMounted(() => {
     startSync();
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('click', handleDocumentClick);
     window.addEventListener('focus', handleVisibilityChange);
     window.addEventListener('attendance:registered', handleAttendanceRegistered);
 });
@@ -423,6 +465,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
     stopSync();
     document.removeEventListener('visibilitychange', handleVisibilityChange);
+    document.removeEventListener('click', handleDocumentClick);
     window.removeEventListener('focus', handleVisibilityChange);
     window.removeEventListener('attendance:registered', handleAttendanceRegistered);
 });
@@ -580,10 +623,48 @@ async function removeIncident(incident, label) {
     ElMessage.success('Registro eliminado.');
 }
 
+/**
+ * Remove the retardo of the day, or mark it again so it counts once more.
+ *
+ * The check-in time is never touched: only the derived retardo is ignored while it is waived.
+ */
+async function toggleLateRetardo(day) {
+    const record = day.record;
+
+    if (!record?.late_url) {
+        return;
+    }
+
+    const waived = !record.late_waived;
+    busyKey.value = day.key;
+
+    try {
+        const response = await sendJson(record.late_url, 'PATCH', { waived });
+
+        if (!response.ok) {
+            ElMessage.error(errorMessage(response, 'No se pudo actualizar el retardo.'));
+
+            return;
+        }
+
+        await refresh();
+        ElMessage.success(
+            response.data?.message ?? (waived ? 'Se quitó el retardo del día.' : 'El retardo volvió a contar.'),
+        );
+    } catch (error) {
+        ElMessage.error('No se pudo conectar con el servidor.');
+    } finally {
+        busyKey.value = null;
+    }
+}
+
 function handleCommand(command, employee, day) {
     switch (command) {
         case 'attendance':
             openAttendance(employee, day);
+            break;
+        case 'toggle-late':
+            toggleLateRetardo(day);
             break;
         case 'falta-justificada':
         case 'falta-injustificada':
@@ -630,7 +711,32 @@ function openNewIncident() {
                     <span class="hero__chip" :class="`hero__chip--${period.status}`">{{ period.status_label }}</span>
                 </p>
 
-                <h1 class="hero__title">{{ period.label }}</h1>
+                <div class="hero__title-row">
+                    <h1 class="hero__title">{{ period.label }}</h1>
+
+                    <el-tooltip
+                        :content="
+                            navigation.previous
+                                ? `Periodo anterior · ${navigation.previous.label}`
+                                : 'No hay un periodo anterior'
+                        "
+                        placement="bottom"
+                        :show-after="150"
+                        :hide-after="0"
+                    >
+                        <a
+                            v-if="navigation.previous"
+                            class="pager__btn"
+                            :href="navigation.previous.url"
+                            :aria-label="`Ir al periodo anterior: ${navigation.previous.label}`"
+                        >
+                            <el-icon :size="14"><ArrowLeftBold /></el-icon>
+                        </a>
+                        <span v-else class="pager__btn pager__btn--off" aria-disabled="true">
+                            <el-icon :size="14"><ArrowLeftBold /></el-icon>
+                        </span>
+                    </el-tooltip>
+                </div>
 
                 <p class="hero__meta">
                     {{ period.start_label }} — {{ period.end_label }}
@@ -658,42 +764,33 @@ function openNewIncident() {
             </div>
 
             <div class="hero__aside">
-                <div v-if="navigation.previous" class="pager" role="group" aria-label="Cambiar de periodo de nómina">
-                    <el-tooltip
-                        :content="`Periodo anterior · ${navigation.previous.label}`"
-                        placement="bottom"
-                        :show-after="150"
-                        :hide-after="0"
-                    >
-                        <a
-                            class="pager__btn"
-                            :href="navigation.previous.url"
-                            :aria-label="`Ir al periodo anterior: ${navigation.previous.label}`"
-                        >
-                            <el-icon :size="14"><ArrowLeftBold /></el-icon>
-                        </a>
-                    </el-tooltip>
-
-                    <el-tooltip
-                        :content="`Periodo siguiente · ${navigation.next.label}`"
-                        placement="bottom"
-                        :show-after="150"
-                        :hide-after="0"
-                    >
-                        <a
-                            class="pager__btn"
-                            :href="navigation.next.url"
-                            :aria-label="`Ir al periodo siguiente: ${navigation.next.label}`"
-                        >
-                            <el-icon :size="14"><ArrowRightBold /></el-icon>
-                        </a>
-                    </el-tooltip>
-                </div>
-
                 <span class="hero__days">
                     <strong>{{ period.days }}</strong>
                     <span>días</span>
                 </span>
+
+                <el-tooltip
+                    :content="
+                        navigation.next
+                            ? `Periodo siguiente · ${navigation.next.label}`
+                            : 'El periodo siguiente se abre cuando cierra el actual'
+                    "
+                    placement="bottom"
+                    :show-after="150"
+                    :hide-after="0"
+                >
+                    <a
+                        v-if="navigation.next"
+                        class="pager__btn"
+                        :href="navigation.next.url"
+                        :aria-label="`Ir al periodo siguiente: ${navigation.next.label}`"
+                    >
+                        <el-icon :size="14"><ArrowRightBold /></el-icon>
+                    </a>
+                    <span v-else class="pager__btn pager__btn--off" aria-disabled="true">
+                        <el-icon :size="14"><ArrowRightBold /></el-icon>
+                    </span>
+                </el-tooltip>
             </div>
         </section>
 
@@ -838,14 +935,14 @@ function openNewIncident() {
                 </el-popover>
 
                 <a
-                    class="ios-button ios-button--secondary ios-button--sm toolbar__prenomina"
-                    :href="prenominaUrl"
+                    class="ios-button ios-button--secondary ios-button--sm toolbar__receipts"
+                    :href="receiptsUrl"
                     target="_blank"
                     rel="noopener"
-                    title="Abrir la prenómina para imprimir o guardar en PDF"
+                    title="Abrir los recibos del periodo para imprimir o guardar en PDF"
                 >
                     <el-icon :size="14"><Printer /></el-icon>
-                    <span class="btn-label btn-label--full">Prenómina</span>
+                    <span class="btn-label btn-label--full">Recibos</span>
                     <span class="btn-label btn-label--short">PDF</span>
                 </a>
             </div>
@@ -877,10 +974,14 @@ function openNewIncident() {
                 <i class="legend__dot legend__dot--amber"></i>Entrada en ámbar: retardo fuera de tolerancia
             </span>
             <span class="legend__item"><i class="legend__dot legend__dot--violet"></i>Incidencia del día</span>
-            <span class="legend__item"><i class="legend__dot legend__dot--slate"></i>Descanso o sin registro</span>
+            <span class="legend__item">
+                <i class="legend__dot legend__dot--rest"></i>Día de descanso
+            </span>
+            <span class="legend__item"><i class="legend__dot legend__dot--slate"></i>Sin registro</span>
             <span class="legend__hint">
-                Pasa el cursor sobre una entrada en ámbar para ver el horario, la tolerancia y los minutos de
-                retardo. Usa el menú «···» de cada día para registrar asistencia o incidencias.
+                Pasa el cursor sobre la entrada en ámbar (o toca el reloj) para ver el horario, la tolerancia y
+                los minutos de retardo. Con el menú «···» de cada día puedes registrar asistencia, quitar el
+                retardo o volver a marcarlo.
             </span>
         </div>
 
@@ -931,7 +1032,6 @@ function openNewIncident() {
                             class="grid__row"
                             :class="{
                                 'grid__row--today': day.is_today,
-                                'grid__row--rest': !day.is_working_day,
                                 'grid__row--future': day.is_future,
                             }"
                         >
@@ -949,16 +1049,49 @@ function openNewIncident() {
                                 </span>
                             </template>
 
+                            <template v-else-if="isRestDay(day)">
+                                <span class="cell cell--band band--rest">
+                                    <span class="band__label">Día de descanso</span>
+                                </span>
+                            </template>
+
                             <template v-else>
                                 <span
                                     class="cell cell--time cell--entry"
-                                    :class="{
-                                        'cell--late': day.record?.late_exceeds,
-                                        'cell--empty': !day.record?.check_in,
-                                    }"
-                                    :title="lateHint(day)"
+                                    :class="{ 'cell--empty': !day.record?.check_in }"
                                 >
-                                    {{ day.record?.check_in ?? '—' }}
+                                    <el-tooltip
+                                        v-if="day.record?.late_exceeds"
+                                        :visible="lateOpenKey === day.key"
+                                        placement="top"
+                                        popper-class="late-pop"
+                                        :show-after="0"
+                                        :hide-after="0"
+                                    >
+                                        <template #content>
+                                            <span class="late-pop__title">{{ lateDetail(day).label }}</span>
+                                            <span class="late-pop__row">{{ lateDetail(day).entry }}</span>
+                                            <span class="late-pop__row">
+                                                {{ lateDetail(day).tolerance }} · fuera de tolerancia
+                                            </span>
+                                        </template>
+
+                                        <button
+                                            type="button"
+                                            class="late-chip"
+                                            :aria-label="`${lateHint(day)}. Ver detalle del retardo`"
+                                            @mouseenter="openLate(day.key)"
+                                            @mouseleave="closeLate"
+                                            @focus="openLate(day.key)"
+                                            @blur="closeLate"
+                                            @click.stop="openLate(day.key)"
+                                        >
+                                            <span>{{ day.record.check_in }}</span>
+                                            <el-icon :size="12" class="late-chip__icon"><Clock /></el-icon>
+                                        </button>
+                                    </el-tooltip>
+
+                                    <template v-else>{{ day.record?.check_in ?? '—' }}</template>
                                 </span>
 
                                 <span class="cell cell--time" :class="{ 'cell--empty': !day.record?.meal_out }">
@@ -998,6 +1131,7 @@ function openNewIncident() {
                                             +{{ day.record.overtime_label }}
                                         </span>
                                         <span v-if="day.record.late_exceeds" class="cell__tag">
+                                            <el-icon :size="11"><Clock /></el-icon>
                                             {{ day.record.late_label }} de retardo
                                         </span>
                                     </template>
@@ -1027,17 +1161,30 @@ function openNewIncident() {
                                                 {{ day.record ? 'Editar asistencia' : 'Registrar asistencia' }}
                                             </el-dropdown-item>
 
+                                            <el-dropdown-item
+                                                v-if="day.record?.late_exceeds"
+                                                command="toggle-late"
+                                                :icon="Clock"
+                                            >
+                                                Quitar retardo
+                                            </el-dropdown-item>
+                                            <el-dropdown-item
+                                                v-else-if="day.record?.late_waived && day.record?.late_waivable"
+                                                command="toggle-late"
+                                                :icon="Clock"
+                                            >
+                                                Volver a marcar el retardo
+                                            </el-dropdown-item>
+
                                             <template v-if="!day.incident">
-                                                <el-dropdown-item disabled class="ios-menu-label">Faltas</el-dropdown-item>
-                                                <el-dropdown-item command="falta-injustificada" :icon="Warning">
+                                                <el-dropdown-item divided disabled class="ios-menu-label">
+                                                    Incidencias
+                                                </el-dropdown-item>
+                                                <el-dropdown-item command="falta-injustificada">
                                                     Falta injustificada
                                                 </el-dropdown-item>
                                                 <el-dropdown-item command="falta-justificada">
                                                     Falta justificada
-                                                </el-dropdown-item>
-
-                                                <el-dropdown-item disabled class="ios-menu-label">
-                                                    Permisos y vacaciones
                                                 </el-dropdown-item>
                                                 <el-dropdown-item command="permiso-con-goce">
                                                     Permiso con goce
@@ -1047,10 +1194,6 @@ function openNewIncident() {
                                                 </el-dropdown-item>
                                                 <el-dropdown-item command="vacaciones">Vacaciones</el-dropdown-item>
                                                 <el-dropdown-item command="descanso">Día de descanso</el-dropdown-item>
-
-                                                <el-dropdown-item disabled class="ios-menu-label">
-                                                    Incapacidades
-                                                </el-dropdown-item>
                                                 <el-dropdown-item command="incapacidad-laboral">
                                                     Incapacidad laboral
                                                 </el-dropdown-item>
@@ -1104,6 +1247,42 @@ function openNewIncident() {
         />
     </div>
 </template>
+
+<style>
+/*
+ * El detalle del retardo se teletransporta a <body>, así que sus estilos van sin `scoped`.
+ */
+.late-pop.el-popper {
+    max-width: 15rem;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--ios-warning-line);
+    border-radius: 0.85rem;
+    background: var(--ios-srf-solid);
+    color: var(--ios-text-3);
+    box-shadow: 0 26px 50px -36px rgba(15, 23, 42, 0.6);
+}
+
+.late-pop.el-popper .el-popper__arrow::before {
+    border: 1px solid var(--ios-warning-line);
+    background: var(--ios-srf-solid);
+}
+
+.late-pop__title {
+    display: block;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--ios-warning-text);
+}
+
+.late-pop__row {
+    display: block;
+    margin-top: 0.12rem;
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: var(--ios-text-muted);
+    white-space: nowrap;
+}
+</style>
 
 <style scoped>
 .period-detail {
@@ -1221,8 +1400,17 @@ function openNewIncident() {
     color: var(--ios-warning-text-2);
 }
 
+.hero__title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin-top: 6px;
+}
+
 .hero__title {
-    margin: 6px 0 0;
+    margin: 0;
+    min-width: 0;
     font-size: 1.55rem;
     line-height: 1.2;
     font-weight: 650;
@@ -1276,29 +1464,28 @@ function openNewIncident() {
     flex-shrink: 0;
 }
 
-/* Flechas para moverse entre periodos */
-.pager {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 3px;
-    border: 1px solid var(--ios-line-soft);
-    border-radius: 999px;
-    background-color: var(--ios-srf-muted);
-}
-
+/* Flechas para moverse entre periodos: una junto al nombre del periodo y otra al final */
 .pager__btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     width: 30px;
     height: 30px;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 999px;
+    background-color: var(--ios-srf-muted);
     color: var(--ios-text-faint);
-    transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+    text-decoration: none;
+    transition:
+        background-color 0.16s ease,
+        border-color 0.16s ease,
+        color 0.16s ease,
+        transform 0.16s ease;
 }
 
 .pager__btn:hover {
+    border-color: var(--ios-tint-line);
     background-color: var(--ios-tint-soft);
     color: var(--ios-tint-strong);
 }
@@ -1311,6 +1498,16 @@ function openNewIncident() {
     outline: none;
     color: var(--ios-tint-strong);
     box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
+}
+
+/* Cuando no hay periodo al que saltar la flecha se muestra apagada */
+.pager__btn--off,
+.pager__btn--off:hover {
+    border-color: var(--ios-hairline);
+    background-color: transparent;
+    color: var(--ios-text-ghost);
+    cursor: default;
+    transform: none;
 }
 
 .hero__days {
@@ -1592,7 +1789,7 @@ function openNewIncident() {
     color: var(--ios-text-faint);
 }
 
-.toolbar__prenomina {
+.toolbar__receipts {
     padding: 0.5rem 0.85rem;
     font-size: 0.76rem;
 }
@@ -1658,6 +1855,10 @@ function openNewIncident() {
 
 .legend__dot--slate {
     background-color: var(--ios-srf-stronger);
+}
+
+.legend__dot--rest {
+    background-color: var(--ios-success);
 }
 
 .legend__hint {
@@ -1863,13 +2064,14 @@ function openNewIncident() {
 }
 
 .grid {
-    min-width: 690px;
+    min-width: 728px;
 }
 
 .grid__head,
 .grid__row {
     display: grid;
-    grid-template-columns: 70px 80px minmax(96px, 1fr) 76px minmax(88px, 1fr) 72px 118px 42px;
+    /* Columnas iguales: cubren todo el ancho de la tabla con el mismo espacio entre sí. */
+    grid-template-columns: repeat(7, minmax(88px, 1fr)) 34px;
     align-items: center;
     gap: 6px;
     padding: 8px 12px;
@@ -1879,6 +2081,7 @@ function openNewIncident() {
     font-size: 0.62rem;
     font-weight: 700;
     letter-spacing: 0.08em;
+    text-align: center;
     text-transform: uppercase;
     color: var(--ios-text-faint);
     background-color: var(--ios-srf-muted);
@@ -1906,10 +2109,6 @@ function openNewIncident() {
     background: var(--ios-tint-soft-3);
 }
 
-.grid__row--rest {
-    background: var(--ios-srf-tint);
-}
-
 .grid__row--future {
     opacity: 0.7;
 }
@@ -1917,11 +2116,14 @@ function openNewIncident() {
 .cell {
     min-width: 0;
     font-size: 0.82rem;
+    /* Centrado en su columna: el espacio entre columnas queda parejo de lado a lado. */
+    text-align: center;
     color: var(--ios-text-deep);
 }
 
 .cell--date {
     display: flex;
+    justify-content: center;
     align-items: baseline;
     gap: 5px;
 }
@@ -1943,6 +2145,7 @@ function openNewIncident() {
     font-weight: 600;
     letter-spacing: 0.005em;
     color: var(--ios-text);
+    white-space: nowrap;
 }
 
 /* Las horas ya capturadas se leen más que los guiones de los huecos vacíos. */
@@ -1954,17 +2157,43 @@ function openNewIncident() {
 .cell--entry {
     display: inline-flex;
     align-items: center;
+    /* Se pega al centro de su columna, igual que el resto de las horas. */
+    justify-self: center;
     gap: 5px;
 }
 
-/* Retardo fuera de la tolerancia: la entrada se marca en ámbar. */
-.cell--late {
-    color: var(--ios-warning-text-2);
+/* Retardo fuera de la tolerancia: la entrada se marca en ámbar y lleva un reloj. */
+.late-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px 1px 6px;
+    border: 1px solid var(--ios-warning-line);
+    border-radius: 999px;
+    background: var(--ios-warning-soft-2);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
     font-weight: 700;
-    cursor: help;
+    color: var(--ios-warning-text);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.late-chip:hover,
+.late-chip:focus-visible {
+    outline: none;
+    border-color: var(--ios-warning-line-3);
+    background: var(--ios-warning-line);
+}
+
+.late-chip__icon {
+    color: var(--ios-warning-text-3);
 }
 
 .cell__tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
     margin-left: 5px;
     padding: 1px 6px;
     border-radius: 999px;
@@ -2041,7 +2270,12 @@ function openNewIncident() {
     color: var(--ios-success-deep-2);
 }
 
-.band--emerald {
+/* Día de descanso: la etiqueta usa el mismo verde que la incidencia «Día de
+   descanso», tanto si el descanso viene del horario como si se registra a mano.
+   La fila se deja con su fondo normal: solo se pinta la etiqueta, como el resto
+   de las incidencias. */
+.band--emerald,
+.band--rest {
     background: var(--ios-success-soft-2);
     color: var(--ios-success-deep);
 }
@@ -2180,8 +2414,12 @@ function openNewIncident() {
         font-size: 0.6rem;
     }
 
-    .hero__title {
+    .hero__title-row {
+        gap: 8px;
         margin-top: 4px;
+    }
+
+    .hero__title {
         font-size: 1.02rem;
         line-height: 1.3;
     }
@@ -2282,7 +2520,7 @@ function openNewIncident() {
         white-space: nowrap;
     }
 
-    .toolbar__prenomina {
+    .toolbar__receipts {
         flex: 0 0 auto;
         padding: 7px 10px;
         font-size: 0.74rem;

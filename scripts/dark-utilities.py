@@ -229,6 +229,12 @@ def rule(token):
 
     selector = f'html.dark .{escape(token)}{suffix}'
 
+    if kind == 'divide':
+        # Tailwind pinta el separador en los hijos y envuelve el selector en
+        # `:where()`. Remapear el contenedor no sirve: `border-color` no se
+        # hereda y el hijo conserva el color claro (línea blanca en oscuro).
+        selector = f'html.dark .{escape(token)}{suffix} > :not(:last-child)'
+
     return f'{selector} {{ {prop}: {value}; }}'
 
 

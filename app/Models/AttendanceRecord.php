@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'date', 'check_in', 'meal_out', 'meal_in', 'check_out', 'status', 'notes'])]
+#[Fillable(['user_id', 'date', 'check_in', 'meal_out', 'meal_in', 'check_out', 'status', 'late_waived', 'notes'])]
 class AttendanceRecord extends Model
 {
     public const STATUS_PRESENT = 'present';
@@ -28,6 +28,7 @@ class AttendanceRecord extends Model
     {
         return [
             'date' => 'date:Y-m-d',
+            'late_waived' => 'boolean',
         ];
     }
 
@@ -78,13 +79,28 @@ class AttendanceRecord extends Model
     }
 
     /**
+     * Whether the lateness of the day still counts as a retardo.
+     *
+     * The retardo can be removed by hand (`late_waived`): the check-in stays untouched and
+     * the day is treated as present until the retardo is marked again.
+     */
+    public function lateExceedsFor(?ScheduleDay $day, int $toleranceMinutes): bool
+    {
+        if ($this->late_waived) {
+            return false;
+        }
+
+        $late = $this->lateMinutesFor($day);
+
+        return $late !== null && $late > max(0, $toleranceMinutes);
+    }
+
+    /**
      * Status derived from the check-in time and the configured tolerance.
      */
     public function derivedStatus(?ScheduleDay $day, int $toleranceMinutes): string
     {
-        $late = $this->lateMinutesFor($day);
-
-        return $late !== null && $late > max(0, $toleranceMinutes)
+        return $this->lateExceedsFor($day, $toleranceMinutes)
             ? self::STATUS_LATE
             : self::STATUS_PRESENT;
     }

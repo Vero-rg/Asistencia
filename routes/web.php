@@ -9,9 +9,15 @@ use App\Http\Controllers\StaffScheduleController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
+/*
+ * No hay landing pública: la raíz manda al panel (si ya hay sesión) o al
+ * inicio de sesión.
+ */
 Route::get('/', function () {
-    return view('welcome');
-});
+    return auth()->check()
+        ? redirect()->route('dashboard')
+        : redirect()->route('login');
+})->name('home');
 
 /*
  * Las rutas de autenticación (login, logout, recuperación de contraseña,
@@ -41,8 +47,8 @@ Route::middleware('auth')->group(function () {
         Route::get('periodo/{start}/{end}/datos', [IncidentController::class, 'refreshPeriod'])
             ->name('period.refresh')
             ->where(['start' => '\d{4}-\d{2}-\d{2}', 'end' => '\d{4}-\d{2}-\d{2}']);
-        Route::get('periodo/{start}/{end}/prenomina', [IncidentController::class, 'payrollSheet'])
-            ->name('period.prenomina')
+        Route::get('periodo/{start}/{end}/recibos', [IncidentController::class, 'receipts'])
+            ->name('period.recibos')
             ->where(['start' => '\d{4}-\d{2}-\d{2}', 'end' => '\d{4}-\d{2}-\d{2}']);
         Route::put('configuracion', [IncidentController::class, 'updateSettings'])->name('settings.update');
         Route::patch('{incident}/estado', [IncidentController::class, 'updateStatus'])->name('status.update')->whereNumber('incident');
@@ -51,6 +57,7 @@ Route::middleware('auth')->group(function () {
         Route::post('asistencia', [IncidentController::class, 'storeAttendance'])->name('attendance.store');
         Route::put('asistencia/{record}', [IncidentController::class, 'updateAttendance'])->name('attendance.update')->whereNumber('record');
         Route::delete('asistencia/{record}', [IncidentController::class, 'destroyAttendance'])->name('attendance.destroy')->whereNumber('record');
+        Route::patch('asistencia/{record}/retardo', [IncidentController::class, 'updateLate'])->name('attendance.late')->whereNumber('record');
         Route::post('/', [IncidentController::class, 'store'])->name('store');
         Route::put('{incident}', [IncidentController::class, 'update'])->name('update')->whereNumber('incident');
         Route::delete('{incident}', [IncidentController::class, 'destroy'])->name('destroy')->whereNumber('incident');

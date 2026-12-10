@@ -195,6 +195,33 @@
     box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.14);
 }
 
+.ios-field:disabled {
+    background-color: var(--ios-srf-muted);
+    color: var(--ios-text-faint);
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.ios-field:disabled:hover {
+    background-color: var(--ios-srf-muted);
+}
+
+/*
+ * Chrome pinta el autocompletado con su propio color; lo reemplazamos por el
+ * de la superficie del campo (sólido, nunca translúcido) para que el input se
+ * vea de un solo tono. El estado enfocado conserva además el halo.
+ */
+.ios-field:-webkit-autofill,
+.ios-field:-webkit-autofill:hover {
+    -webkit-text-fill-color: var(--ios-text);
+    caret-color: var(--ios-text);
+    box-shadow: 0 0 0 100rem var(--ios-srf-muted) inset;
+}
+
+.ios-field:-webkit-autofill:focus {
+    box-shadow: 0 0 0 100rem var(--ios-srf-solid) inset, 0 0 0 4px rgba(99, 102, 241, 0.14);
+}
+
 }
 
 /* ------------------------------------------------------------------ *
@@ -860,6 +887,27 @@ html .el-button--primary:not(.is-text):not(.is-link):not(.is-plain):hover {
 
 .ios-stepper__value {
     -moz-appearance: textfield;
+}
+
+/* Variante compacta: filas densas (tablas, horarios) donde no cabe la grande */
+
+.ios-stepper--sm {
+    gap: 0.3rem;
+}
+
+.ios-stepper--sm .ios-stepper__btn {
+    width: 2.15rem;
+    height: 2.85rem;
+    border-radius: 0.75rem;
+    font-size: 1rem;
+}
+
+.ios-stepper--sm .ios-stepper__value {
+    width: 2.9rem;
+    min-width: 0;
+    height: 2.85rem;
+    padding: 0 0.25rem;
+    font-size: 0.9rem;
 }
 
 /* Avisos dentro de tarjetas y formularios */

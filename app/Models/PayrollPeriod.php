@@ -32,11 +32,15 @@ final class PayrollPeriod
     }
 
     /**
-     * Build the periods surrounding a reference date.
+     * Build the past and current periods around a reference date.
+     *
+     * A period does not exist before its first day: the sequence stops at the
+     * one that contains the reference date, so there are never upcoming periods.
+     * The next one is registered by itself once it starts.
      *
      * @return Collection<int, self>
      */
-    public static function sequence(PayrollSetting $settings, CarbonInterface $reference, int $before = 6, int $after = 3): Collection
+    public static function sequence(PayrollSetting $settings, CarbonInterface $reference, int $before = 6): Collection
     {
         $current = self::forDate($settings, $reference);
         $periods = new Collection([$current]);
@@ -47,14 +51,6 @@ final class PayrollPeriod
             $previous = self::forDate($settings, $cursor->subDay());
             $periods->prepend($previous);
             $cursor = $previous->start;
-        }
-
-        $cursor = $current->end;
-
-        for ($index = 0; $index < $after; $index++) {
-            $next = self::forDate($settings, $cursor->addDay());
-            $periods->push($next);
-            $cursor = $next->end;
         }
 
         return $periods->values();

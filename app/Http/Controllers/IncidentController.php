@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Actions\Incidents\BuildPayrollSheet;
+use App\Actions\Incidents\BuildReceiptSheet;
 use App\Actions\Incidents\SyncIncidentDay;
 use App\Http\Requests\AttendanceRecordRequest;
 use App\Http\Requests\IncidentRequest;
@@ -25,8 +25,6 @@ use Illuminate\Validation\Rule;
 class IncidentController extends Controller
 {
     protected const PERIODS_BEFORE = 6;
-
-    protected const PERIODS_AFTER = 3;
 
     /**
      * Display the payroll periods list (entry point of the module).
@@ -63,9 +61,9 @@ class IncidentController extends Controller
     }
 
     /**
-     * Printable prenomina of the period, by employee or by day.
+     * Printable receipts of the period, by employee or by day.
      */
-    public function payrollSheet(Request $request, string $start, string $end): View
+    public function receipts(Request $request, string $start, string $end): View
     {
         $settings = PayrollSetting::current();
         $period = PayrollPeriod::fromDates($start, $end, $settings->frequency);
@@ -75,6 +73,11 @@ class IncidentController extends Controller
             'vista' => ['nullable', Rule::in(['empleado', 'dia'])],
             'dias' => ['nullable', 'array', 'max:31'],
             'dias.*' => ['date_format:Y-m-d'],
+            'empleados' => ['nullable', 'array', 'max:500'],
+            'empleados.*' => ['integer'],
+            'personas' => ['nullable', 'boolean'],
+            'todos' => ['nullable', 'boolean'],
+            'solo_actividad' => ['nullable', 'boolean'],
         ]);
 
         $view = $validated['vista'] ?? 'empleado';
@@ -85,17 +88,42 @@ class IncidentController extends Controller
             ->sort()
             ->values();
 
-        $sheet = app(BuildPayrollSheet::class)->execute($data, $view, $dates->all());
+        $people = collect($data['users'])->values();
+        $onlyWithActivity = $request->boolean('solo_actividad');
+        $selectedPeople = $this->selectedPeople($request, $validated, $data, $people, $dates, $periodDays);
+        $everyoneSelected = $selectedPeople === $people->pluck('id')->map(fn ($id): int => (int) $id)->all();
 
-        return view('incidents.prenomina', [
+        $sheet = app(BuildReceiptSheet::class)->execute($data, $view, $dates->all(), $selectedPeople);
+
+        $filters = [];
+
+        if ($dates->count() !== $periodDays->count()) {
+            $filters['dias'] = $dates->all();
+        }
+
+        if (! $everyoneSelected) {
+            $filters['personas'] = 1;
+            $filters['empleados'] = $selectedPeople;
+        }
+
+        if ($onlyWithActivity) {
+            $filters['solo_actividad'] = 1;
+        }
+
+        return view('incidents.recibos', [
             'sheet' => $sheet,
             'period' => $data['period'],
             'settings' => $data['settings'],
             'generatedAt' => CarbonImmutable::now()->format('d/m/Y H:i'),
             'selectedDates' => $dates->values()->all(),
+            'people' => $people->all(),
+            'selectedPeople' => $selectedPeople,
+            'everyoneSelected' => $everyoneSelected,
+            'onlyWithActivity' => $onlyWithActivity,
             'urls' => [
-                'empleado' => $this->prenominaUrl($period, 'empleado', $dates->all(), $periodDays->count()),
-                'dia' => $this->prenominaUrl($period, 'dia', $dates->all(), $periodDays->count()),
+                'empleado' => $this->receiptUrl($period, ['vista' => 'empleado'] + $filters),
+                'dia' => $this->receiptUrl($period, ['vista' => 'dia'] + $filters),
+                'self' => $this->receiptUrl($period),
                 'period' => route('incidents.period', ['start' => $start, 'end' => $end]),
                 'index' => route('incidents.index'),
             ],
@@ -103,17 +131,68 @@ class IncidentController extends Controller
     }
 
     /**
-     * Prenomina URL keeping the current day selection.
+     * People included in the receipts: everyone, or only the ones ticked in the picker.
      *
-     * @param  array<int, string>  $dates
+     * @param  array<string, mixed>  $validated
+     * @param  array<string, mixed>  $data
+     * @param  Collection<int, array<string, mixed>>  $people
+     * @param  Collection<int, string>  $dates
+     * @param  Collection<int, string>  $periodDays
+     * @return array<int, int>
      */
-    protected function prenominaUrl(PayrollPeriod $period, string $view, array $dates, int $periodDays): string
+    protected function selectedPeople(
+        Request $request,
+        array $validated,
+        array $data,
+        Collection $people,
+        Collection $dates,
+        Collection $periodDays,
+    ): array {
+        $everyone = $people->pluck('id')->map(fn ($id): int => (int) $id)->values();
+
+        $selected = $request->boolean('personas') && ! $request->boolean('todos')
+            ? $everyone->intersect(collect($validated['empleados'] ?? [])->map(fn ($id): int => (int) $id))->values()
+            : $everyone;
+
+        if ($request->boolean('solo_actividad')) {
+            $selected = $selected
+                ->intersect($this->peopleWithActivity($data, $dates->all() ?: $periodDays->all()))
+                ->values();
+        }
+
+        return $selected->all();
+    }
+
+    /**
+     * Ids of the people with attendance or incidents inside the given dates.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<int, string>  $dates
+     * @return array<int, int>
+     */
+    protected function peopleWithActivity(array $data, array $dates): array
     {
-        return route('incidents.period.prenomina', [
+        return collect($data['attendance'])
+            ->whereIn('date', $dates)
+            ->pluck('user_id')
+            ->merge(collect($data['incidents'])->whereIn('occurred_on', $dates)->pluck('user_id'))
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Receipts URL of the period carrying the current filters.
+     *
+     * @param  array<string, mixed>  $query
+     */
+    protected function receiptUrl(PayrollPeriod $period, array $query = []): string
+    {
+        return route('incidents.period.recibos', [
             'start' => $period->start->toDateString(),
             'end' => $period->end->toDateString(),
-            'vista' => $view,
-            'dias' => count($dates) === $periodDays ? null : $dates,
+            ...$query,
         ]);
     }
 
@@ -132,14 +211,16 @@ class IncidentController extends Controller
     }
 
     /**
-     * Settings plus the periods around today with their payment date and status.
+     * Settings plus the current and previous periods with their payment date and status.
+     *
+     * Upcoming periods are not listed: a period is registered when its first day arrives.
      *
      * @return array<string, mixed>
      */
     protected function periodsPayload(PayrollSetting $settings): array
     {
         $today = CarbonImmutable::today();
-        $periods = PayrollPeriod::sequence($settings, $today, self::PERIODS_BEFORE, self::PERIODS_AFTER);
+        $periods = PayrollPeriod::sequence($settings, $today, self::PERIODS_BEFORE);
         $totals = $this->periodTotals($periods);
         $current = PayrollPeriod::forDate($settings, $today);
 
@@ -274,7 +355,7 @@ class IncidentController extends Controller
             'urls' => [
                 'index' => route('incidents.index'),
                 'refresh' => route('incidents.period.refresh', ['start' => $from, 'end' => $to]),
-                'prenomina' => route('incidents.period.prenomina', ['start' => $from, 'end' => $to]),
+                'recibos' => route('incidents.period.recibos', ['start' => $from, 'end' => $to]),
                 'incidentStore' => route('incidents.store'),
                 'attendanceStore' => route('incidents.attendance.store'),
             ],
@@ -284,13 +365,20 @@ class IncidentController extends Controller
     /**
      * Previous and next periods around the given one, ready to link.
      *
-     * @return array{previous: array<string, mixed>, next: array<string, mixed>}
+     * The next period only exists once its first day arrives, so the last
+     * period of the chain has no «next» link.
+     *
+     * @return array{previous: array<string, mixed>, next: array<string, mixed>|null}
      */
     protected function periodNavigation(PayrollSetting $settings, PayrollPeriod $period): array
     {
+        $next = PayrollPeriod::forDate($settings, $period->end->addDay());
+
         return [
             'previous' => $this->periodLink($settings, PayrollPeriod::forDate($settings, $period->start->subDay())),
-            'next' => $this->periodLink($settings, PayrollPeriod::forDate($settings, $period->end->addDay())),
+            'next' => $next->start->lessThanOrEqualTo(CarbonImmutable::today())
+                ? $this->periodLink($settings, $next)
+                : null,
         ];
     }
 
@@ -530,6 +618,11 @@ class IncidentController extends Controller
         $data = $request->validated();
         $settings = PayrollSetting::current();
 
+        // Si la entrada se corrige, el retardo quitado a mano deja de aplicar.
+        if (array_key_exists('check_in', $data) && $this->checkInChanged($record, $data['check_in'])) {
+            $data['late_waived'] = false;
+        }
+
         $record->fill($data);
         $record->load(['user.schedule.days']);
         $record->status = $data['status'] ?? $record->derivedStatus(
@@ -545,6 +638,53 @@ class IncidentController extends Controller
             'removed_incidents' => $removedIncidents,
             'record' => $this->presentAttendance($record, $settings),
         ]);
+    }
+
+    /**
+     * Remove the retardo of a day, or mark it again.
+     *
+     * The check-in time is never touched: only the derived retardo is ignored while it is waived.
+     */
+    public function updateLate(Request $request, AttendanceRecord $record): JsonResponse
+    {
+        $validated = $request->validate([
+            'waived' => ['required', 'boolean'],
+        ], [
+            'waived.required' => 'Indica si el retardo se quita o se vuelve a marcar.',
+            'waived.boolean' => 'El valor del retardo no es válido.',
+        ]);
+
+        $settings = PayrollSetting::current();
+        $waived = (bool) $validated['waived'];
+
+        $record->load(['user.schedule.days']);
+        $record->fill(['late_waived' => $waived]);
+        $record->status = $record->derivedStatus(
+            $record->user->scheduleDayFor($record->date),
+            $settings->toleranceMinutes(),
+        );
+        $record->save();
+
+        return response()->json([
+            'message' => $waived
+                ? 'Se quitó el retardo de ese día.'
+                : 'El retardo volvió a contar.',
+            'record' => $this->presentAttendance($record, $settings),
+        ]);
+    }
+
+    /**
+     * Whether the incoming check-in differs from the stored one (HH:MM).
+     */
+    protected function checkInChanged(AttendanceRecord $record, ?string $checkIn): bool
+    {
+        $current = $record->getOriginal('check_in');
+
+        if (blank($current) || blank($checkIn)) {
+            return filled($current) || filled($checkIn);
+        }
+
+        return substr((string) $current, 0, 5) !== substr((string) $checkIn, 0, 5);
     }
 
     /**
@@ -767,6 +907,7 @@ class IncidentController extends Controller
             'notes' => $record->notes,
             'update_url' => route('incidents.attendance.update', $record),
             'delete_url' => route('incidents.attendance.destroy', $record),
+            'late_url' => route('incidents.attendance.late', $record),
         ];
     }
 
@@ -788,6 +929,7 @@ class IncidentController extends Controller
         $tolerance = $settings->toleranceMinutes();
         $late = $record->lateMinutesFor($day);
         $lateMinutes = $late !== null && $late > 0 ? $late : 0;
+        $lateWaived = (bool) $record->late_waived;
 
         return [
             'meal_minutes' => $meal,
@@ -797,7 +939,10 @@ class IncidentController extends Controller
             'scheduled_start_label' => $day?->is_working_day ? $day->startLabel() : null,
             'late_minutes' => $lateMinutes,
             'late_label' => $lateMinutes > 0 ? Schedule::formatMinutes($lateMinutes) : null,
-            'late_exceeds' => $lateMinutes > $tolerance,
+            'late_exceeds' => $record->lateExceedsFor($day, $tolerance),
+            // El retardo se puede quitar y volver a marcar sin tocar la hora de entrada.
+            'late_waived' => $lateWaived,
+            'late_waivable' => $lateMinutes > $tolerance,
             'tolerance_minutes' => $tolerance,
             'worked_minutes' => $worked,
             'worked_label' => $worked !== null ? Schedule::formatMinutes($worked) : null,

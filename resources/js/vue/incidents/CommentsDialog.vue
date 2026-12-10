@@ -23,9 +23,9 @@ const TYPE_TONES = {
     falta: 'rose',
     permiso_con_goce: 'sky',
     permiso_sin_goce: 'orange',
-    vacaciones: 'violet',
+    vacaciones: 'amber',
     descanso: 'emerald',
-    incapacidad_laboral: 'teal',
+    incapacidad_laboral: 'violet',
     incapacidad_general: 'slate',
 };
 

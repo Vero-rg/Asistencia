@@ -43,11 +43,15 @@ class DashboardController extends Controller
             ->get();
 
         // Lateness is derived from the attendance check-in, the schedule and the tolerance.
+        // A retardo removed by hand (late_waived) no longer counts.
         $lateRecords = AttendanceRecord::query()
             ->with('user.schedule.days')
             ->whereBetween('date', [$period->start->toDateString(), $period->end->toDateString()])
             ->get()
-            ->filter(fn (AttendanceRecord $record): bool => $this->lateMinutes($record) > $settings->toleranceMinutes());
+            ->filter(fn (AttendanceRecord $record): bool => $record->lateExceedsFor(
+                $record->user->scheduleDayFor($record->date),
+                $settings->toleranceMinutes(),
+            ));
 
         $retardoMinutes = (int) $lateRecords->sum(fn (AttendanceRecord $record): int => $this->lateMinutes($record));
 
