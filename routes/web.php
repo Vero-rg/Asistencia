@@ -1,32 +1,70 @@
 <?php
 
+use App\Http\Controllers\AttendanceClockController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HolidayController;
 use App\Http\Controllers\IncidentController;
+use App\Http\Controllers\KioskController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\StaffScheduleController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
+/*
+ * No hay landing pública: la raíz manda al panel (si ya hay sesión) o al
+ * inicio de sesión.
+ */
 Route::get('/', function () {
-    return view('welcome');
-});
+    return auth()->check()
+        ? redirect()->route('dashboard')
+        : redirect()->route('login');
+})->name('home');
 
 /*
  * Las rutas de autenticación (login, logout, recuperación de contraseña,
  * confirmación de contraseña y 2FA) las registra Laravel Fortify / Jetstream.
  */
 
+/*
+ * Kiosco de asistencia: la tablet de la entrada registra la jornada con el
+ * número de empleado, sin sesión iniciada.
+ */
+Route::prefix('kiosco')->name('kiosk.')->group(function () {
+    Route::get('/', [KioskController::class, 'index'])->name('index');
+    Route::post('identificar', [KioskController::class, 'identify'])
+        ->middleware('throttle:60,1')
+        ->name('identify');
+    Route::post('registro', [KioskController::class, 'store'])
+        ->middleware('throttle:60,1')
+        ->name('store');
+});
+
 Route::middleware('auth')->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
 
+    Route::prefix('asistencia')->name('attendance.')->group(function () {
+        Route::get('reloj', [AttendanceClockController::class, 'show'])->name('clock.show');
+        Route::post('reloj', [AttendanceClockController::class, 'store'])->name('clock.store');
+    });
+
     Route::get('usuarios', [UserController::class, 'index'])->name('users.index');
+    Route::get('usuarios/crear', [UserController::class, 'create'])->name('users.create');
     Route::post('usuarios', [UserController::class, 'store'])->name('users.store');
-    Route::get('usuarios/{user}', [UserController::class, 'show'])->name('users.show');
+    Route::get('usuarios/{user}/editar', [UserController::class, 'edit'])->name('users.edit')->whereNumber('user');
+    Route::get('usuarios/{user}', [UserController::class, 'show'])->name('users.show')->whereNumber('user');
     Route::put('usuarios/{user}', [UserController::class, 'update'])->name('users.update');
     Route::delete('usuarios/{user}', [UserController::class, 'destroy'])->name('users.destroy');
     Route::prefix('incidencias')->name('incidents.')->group(function () {
         Route::get('/', [IncidentController::class, 'index'])->name('index');
+        Route::get('periodo/{start}/{end}', [IncidentController::class, 'showPeriod'])
+            ->name('period')
+            ->where(['start' => '\d{4}-\d{2}-\d{2}', 'end' => '\d{4}-\d{2}-\d{2}']);
+        Route::get('periodo/{start}/{end}/datos', [IncidentController::class, 'refreshPeriod'])
+            ->name('period.refresh')
+            ->where(['start' => '\d{4}-\d{2}-\d{2}', 'end' => '\d{4}-\d{2}-\d{2}']);
+        Route::get('periodo/{start}/{end}/recibos', [IncidentController::class, 'receipts'])
+            ->name('period.recibos')
+            ->where(['start' => '\d{4}-\d{2}-\d{2}', 'end' => '\d{4}-\d{2}-\d{2}']);
         Route::put('configuracion', [IncidentController::class, 'updateSettings'])->name('settings.update');
         Route::patch('{incident}/estado', [IncidentController::class, 'updateStatus'])->name('status.update')->whereNumber('incident');
         Route::post('{incident}/comentarios', [IncidentController::class, 'storeComment'])->name('comments.store')->whereNumber('incident');
@@ -34,6 +72,7 @@ Route::middleware('auth')->group(function () {
         Route::post('asistencia', [IncidentController::class, 'storeAttendance'])->name('attendance.store');
         Route::put('asistencia/{record}', [IncidentController::class, 'updateAttendance'])->name('attendance.update')->whereNumber('record');
         Route::delete('asistencia/{record}', [IncidentController::class, 'destroyAttendance'])->name('attendance.destroy')->whereNumber('record');
+        Route::patch('asistencia/{record}/retardo', [IncidentController::class, 'updateLate'])->name('attendance.late')->whereNumber('record');
         Route::post('/', [IncidentController::class, 'store'])->name('store');
         Route::put('{incident}', [IncidentController::class, 'update'])->name('update')->whereNumber('incident');
         Route::delete('{incident}', [IncidentController::class, 'destroy'])->name('destroy')->whereNumber('incident');

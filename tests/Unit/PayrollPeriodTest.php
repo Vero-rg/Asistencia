@@ -69,16 +69,21 @@ class PayrollPeriodTest extends TestCase
         $this->assertSame('2027-01-31', $january->end->toDateString());
     }
 
-    public function test_sequence_returns_contiguous_periods_around_the_reference_date(): void
+    public function test_sequence_returns_contiguous_periods_up_to_the_current_one(): void
     {
         $settings = $this->settings(PayrollSetting::FREQUENCY_WEEKLY, '2026-12-01');
-        $periods = PayrollPeriod::sequence($settings, CarbonImmutable::parse('2026-12-04'), 6, 3);
+        $periods = PayrollPeriod::sequence($settings, CarbonImmutable::parse('2026-12-04'), 6);
 
-        $this->assertCount(10, $periods);
-        $this->assertTrue($periods->contains(fn (PayrollPeriod $period) => $period->contains(CarbonImmutable::parse('2026-12-04'))));
+        $this->assertCount(7, $periods);
 
+        $current = $periods->last();
+        $this->assertSame('2026-12-01', $current->start->toDateString());
+        $this->assertSame('2026-12-07', $current->end->toDateString());
+
+        // No hay periodos por iniciar: la lista termina en el periodo actual.
         foreach ($periods as $index => $period) {
             $this->assertSame(7, $period->days());
+            $this->assertLessThanOrEqual($current->start->toDateString(), $period->start->toDateString());
 
             if ($index > 0) {
                 $this->assertSame(

@@ -25,17 +25,10 @@ class IncidentRequest extends FormRequest
     {
         return [
             'user_id' => ['required', 'integer', 'exists:users,id'],
-            'type' => ['required', Rule::in(array_keys(Incident::types()))],
+            'type' => ['required', Rule::in(array_keys(Incident::selectableTypes()))],
             'occurred_on' => ['required', 'date', 'after_or_equal:2000-01-01'],
-            'minutes' => [
-                Rule::requiredIf(fn (): bool => $this->input('type') === Incident::TYPE_RETARDO),
-                'nullable',
-                'integer',
-                'min:1',
-                'max:1440',
-            ],
             'reason' => ['nullable', 'string', 'max:1000'],
-            'status' => ['required', Rule::in(array_keys(Incident::statuses()))],
+            'status' => ['nullable', Rule::in(array_keys(Incident::statuses()))],
         ];
     }
 
@@ -53,12 +46,7 @@ class IncidentRequest extends FormRequest
             'type.in' => 'El tipo de incidencia no es válido.',
             'occurred_on.required' => 'Selecciona la fecha de la incidencia.',
             'occurred_on.date' => 'La fecha de la incidencia no es válida.',
-            'minutes.required' => 'Indica los minutos de retardo.',
-            'minutes.integer' => 'Los minutos de retardo deben ser un número entero.',
-            'minutes.min' => 'Los minutos de retardo deben ser mayores a cero.',
-            'minutes.max' => 'Los minutos de retardo no pueden superar un día.',
             'reason.max' => 'El detalle no puede exceder 1000 caracteres.',
-            'status.required' => 'Selecciona el estado de la incidencia.',
             'status.in' => 'El estado de la incidencia no es válido.',
         ];
     }
@@ -74,7 +62,6 @@ class IncidentRequest extends FormRequest
             'user_id' => 'empleado',
             'type' => 'tipo',
             'occurred_on' => 'fecha',
-            'minutes' => 'minutos',
             'reason' => 'detalle',
             'status' => 'estado',
         ];

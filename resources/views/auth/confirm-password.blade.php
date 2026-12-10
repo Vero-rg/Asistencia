@@ -4,10 +4,12 @@
             <x-authentication-card-logo />
         </x-slot>
 
-        <h1 class="text-xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">Confirmar contraseña</h1>
-        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            Esta es un área segura del sistema. Confirma tu contraseña para continuar.
-        </p>
+        <div class="auth-head">
+            <h1 class="auth-title">Confirmar contraseña</h1>
+            <p class="auth-sub">
+                Esta es un área segura del sistema. Confirma tu contraseña para continuar.
+            </p>
+        </div>
 
         <x-validation-errors class="mt-4" />
 

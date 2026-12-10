@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
-import { Lock } from '@element-plus/icons-vue';
+import { CircleCheck, Loading, Lock } from '@element-plus/icons-vue';
 
 import { errorMessage, fieldErrors, sendJson } from './api';
 
@@ -186,12 +186,26 @@ async function submit() {
 <template>
     <el-dialog
         v-model="visible"
-        :title="dialogTitle"
+        class="ios-dialog role-dialog"
         width="min(900px, 96vw)"
         top="4vh"
         :close-on-click-modal="false"
-        class="role-dialog"
     >
+        <template #header>
+            <div class="ios-dialog-head">
+                <span class="ios-dialog-head__icon">
+                    <el-icon :size="17"><Lock /></el-icon>
+                </span>
+                <div class="ios-dialog-head__text">
+                    <p class="ios-dialog-head__eyebrow">Roles y permisos</p>
+                    <h2 class="ios-dialog-head__title">{{ dialogTitle }}</h2>
+                    <p class="ios-dialog-head__hint">
+                        Define el nombre del rol y marca lo que su personal puede ver y hacer en cada módulo.
+                    </p>
+                </div>
+            </div>
+        </template>
+
         <el-form
             ref="formRef"
             :model="form"
@@ -295,10 +309,22 @@ async function submit() {
         </el-form>
 
         <template #footer>
-            <el-button @click="visible = false">Cancelar</el-button>
-            <el-button type="primary" :loading="submitting" @click="submit">
-                {{ isEditing ? 'Guardar cambios' : 'Crear rol' }}
-            </el-button>
+            <div class="ios-dialog__actions">
+                <button type="button" class="ios-button ios-button--secondary" @click="visible = false">
+                    Cancelar
+                </button>
+
+                <button
+                    type="button"
+                    class="ios-button ios-button--primary"
+                    :disabled="submitting"
+                    @click="submit"
+                >
+                    <el-icon v-if="submitting" :size="15" class="is-spinning"><Loading /></el-icon>
+                    <el-icon v-else :size="15"><CircleCheck /></el-icon>
+                    <span>{{ isEditing ? 'Guardar cambios' : 'Crear rol' }}</span>
+                </button>
+            </div>
         </template>
     </el-dialog>
 </template>
@@ -315,9 +341,9 @@ async function submit() {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 18px;
     padding: 16px 18px;
-    border: 1px solid #eef2f7;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 16px;
-    background: #f8fafc;
+    background: var(--ios-srf-muted);
 }
 
 .identity-card :deep(.el-form-item) {
@@ -327,12 +353,12 @@ async function submit() {
 .role-form :deep(.el-form-item__label) {
     font-size: 0.82rem;
     font-weight: 500;
-    color: #475569;
+    color: var(--ios-text-3);
 }
 
 .permissions-card {
     padding: 16px 18px;
-    border: 1px solid #eef2f7;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 16px;
 }
 
@@ -349,13 +375,13 @@ async function submit() {
     margin: 0;
     font-size: 0.95rem;
     font-weight: 650;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .permissions-card__hint {
     margin: 2px 0 0;
-    font-size: 0.76rem;
-    color: #94a3b8;
+    font-size: 0.8rem;
+    color: var(--ios-text-faint);
 }
 
 .permissions-card__actions {
@@ -368,17 +394,17 @@ async function submit() {
 .permissions-card__count {
     padding: 3px 10px;
     border-radius: 999px;
-    background: #eef2ff;
+    background: var(--ios-tint-soft);
     font-size: 0.7rem;
     font-weight: 700;
-    color: #4338ca;
+    color: var(--ios-tint-strong);
 }
 
 .permissions-card__error {
     margin: 0 0 10px;
     font-size: 0.76rem;
     font-weight: 500;
-    color: #e11d48;
+    color: var(--ios-danger-text);
 }
 
 .module-grid {
@@ -388,9 +414,9 @@ async function submit() {
 }
 
 .module-card {
-    border: 1px solid #e6eaf2;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 14px;
-    background: #fff;
+    background: var(--ios-srf-solid);
     overflow: hidden;
 }
 
@@ -400,33 +426,33 @@ async function submit() {
     justify-content: space-between;
     gap: 10px;
     padding: 10px 14px;
-    background: #f8fafc;
-    border-bottom: 1px solid #eef2f7;
+    background: var(--ios-srf-muted);
+    border-bottom: 1px solid var(--ios-line-soft);
 }
 
 .module-card__title {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    font-size: 0.82rem;
+    font-size: 0.88rem;
     font-weight: 650;
-    color: #1e293b;
+    color: var(--ios-text-deep);
 }
 
 .module-card__dot {
     width: 8px;
     height: 8px;
     border-radius: 999px;
-    background: #6366f1;
+    background: var(--ios-accent-from);
 }
 
 .module-card__count {
     padding: 1px 8px;
     border-radius: 999px;
-    background: #eef2f7;
-    font-size: 0.66rem;
+    background: var(--ios-srf-alt);
+    font-size: 0.7rem;
     font-weight: 700;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 .module-card__list {
@@ -439,25 +465,26 @@ async function submit() {
 .module-card__item {
     height: auto;
     align-items: flex-start;
-    padding: 3px 0;
+    padding: 4px 0;
 }
 
 .module-card__item :deep(.el-checkbox__label) {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 2px;
     white-space: normal;
 }
 
 .module-card__name {
-    font-size: 0.8rem;
+    font-size: 0.9rem;
     font-weight: 500;
-    color: #334155;
+    line-height: 1.35;
+    color: var(--ios-text-2);
 }
 
 .module-card__key {
-    font-size: 0.66rem;
-    color: #a8b3c4;
+    font-size: 0.72rem;
+    color: var(--ios-text-faint);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -468,10 +495,10 @@ async function submit() {
     margin-top: 12px;
     padding: 6px 12px;
     border-radius: 10px;
-    background: #fffbeb;
+    background: var(--ios-warning-soft);
     font-size: 0.74rem;
     font-weight: 500;
-    color: #b45309;
+    color: var(--ios-warning-text-2);
 }
 
 .role-form :deep(.el-alert__title) {
@@ -490,14 +517,69 @@ async function submit() {
     max-height: 92vh;
 }
 
-:global(.role-dialog .el-dialog__body) {
+:global(html .ios-dialog.role-dialog .el-dialog__header),
+:global(html .ios-dialog.role-dialog .el-dialog__footer) {
+    flex: 0 0 auto;
+}
+
+:global(html .ios-dialog.role-dialog .el-dialog__body) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.is-spinning {
+    animation: role-spin 0.9s linear infinite;
+}
+
+@keyframes role-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 @media (max-width: 720px) {
     .identity-card,
     .module-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .module-grid {
+        gap: 8px;
+    }
+
+    .module-card__list {
+        padding: 6px 10px 8px;
+    }
+}
+
+@media (max-width: 520px) {
+    :global(.role-dialog) {
+        width: 94vw !important;
+        max-height: 90vh;
+    }
+
+    :global(.role-dialog .el-dialog__header) {
+        margin-right: 0;
+        padding: 14px 16px 10px;
+    }
+
+    :global(.role-dialog .el-dialog__body) {
+        padding: 0 16px 12px;
+    }
+
+    :global(.role-dialog .el-dialog__footer) {
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 8px;
+        padding: 12px 16px;
+    }
+
+    :global(.role-dialog .el-dialog__footer .el-button) {
+        width: 100%;
+        margin-left: 0;
     }
 }
 </style>

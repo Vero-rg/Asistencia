@@ -21,7 +21,22 @@ class AuthenticationTest extends TestCase
     {
         $this->get('/login')
             ->assertOk()
-            ->assertSee('Iniciar sesión');
+            ->assertSee('Iniciar sesión')
+            ->assertSee('Entrar al panel');
+    }
+
+    public function test_root_redirects_guests_to_the_login_screen(): void
+    {
+        $this->get('/')->assertRedirect(route('login'));
+    }
+
+    public function test_root_redirects_authenticated_users_to_the_dashboard(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get('/')
+            ->assertRedirect(route('dashboard'));
     }
 
     public function test_users_can_authenticate_using_the_login_screen(): void

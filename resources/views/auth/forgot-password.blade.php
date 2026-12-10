@@ -4,14 +4,17 @@
             <x-authentication-card-logo />
         </x-slot>
 
-        <h1 class="text-xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">Recuperar contraseña</h1>
-        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            Escribe tu correo electrónico y te enviaremos un enlace para que elijas una nueva contraseña.
-        </p>
+        <div class="auth-head">
+            <h1 class="auth-title">Recuperar contraseña</h1>
+            <p class="auth-sub">
+                Escribe tu correo electrónico y te enviaremos un enlace para que elijas una nueva contraseña.
+            </p>
+        </div>
 
         @session('status')
-            <div class="mt-4 text-sm font-medium text-green-600 dark:text-green-400">
-                {{ $value }}
+            <div class="auth-note">
+                <x-icon name="check-circle" />
+                <span>{{ $value }}</span>
             </div>
         @endsession
 
@@ -26,7 +29,7 @@
             </div>
 
             <div class="mt-4 flex items-center justify-end">
-                <a class="me-4 rounded-md text-sm text-gray-600 underline hover:text-gray-900" href="{{ route('login') }}">
+                <a class="auth-link auth-link--sm me-4" href="{{ route('login') }}">
                     Volver a iniciar sesión
                 </a>
 

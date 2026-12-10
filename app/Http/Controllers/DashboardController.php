@@ -28,6 +28,7 @@ class DashboardController extends Controller
         $period = PayrollPeriod::forDate($settings, $today);
 
         $periodIncidents = Incident::query()
+            ->where('type', '!=', Incident::TYPE_RETARDO)
             ->whereBetween('occurred_on', [$period->start->toDateString(), $period->end->toDateString()])
             ->get();
 
@@ -41,9 +42,18 @@ class DashboardController extends Controller
             ->take(3)
             ->get();
 
-        $retardoMinutes = (int) $periodIncidents
-            ->where('type', Incident::TYPE_RETARDO)
-            ->sum('minutes');
+        // Lateness is derived from the attendance check-in, the schedule and the tolerance.
+        // A retardo removed by hand (late_waived) no longer counts.
+        $lateRecords = AttendanceRecord::query()
+            ->with('user.schedule.days')
+            ->whereBetween('date', [$period->start->toDateString(), $period->end->toDateString()])
+            ->get()
+            ->filter(fn (AttendanceRecord $record): bool => $record->lateExceedsFor(
+                $record->user->scheduleDayFor($record->date),
+                $settings->toleranceMinutes(),
+            ));
+
+        $retardoMinutes = (int) $lateRecords->sum(fn (AttendanceRecord $record): int => $this->lateMinutes($record));
 
         return view('dashboard', [
             'user' => $user,
@@ -62,14 +72,16 @@ class DashboardController extends Controller
             ],
             'incidentSummary' => [
                 'total' => $periodIncidents->count(),
-                'retardos' => $periodIncidents->where('type', Incident::TYPE_RETARDO)->count(),
+                'retardos' => $lateRecords->count(),
                 'retardoMinutes' => $retardoMinutes,
                 'retardoMinutesLabel' => $this->durationLabel($retardoMinutes),
                 'faltas' => $periodIncidents->where('type', Incident::TYPE_FALTA)->count(),
                 'permisos' => $periodIncidents->whereIn('type', [
-                    Incident::TYPE_PERMISO,
+                    Incident::TYPE_PERMISO_CON_GOCE,
+                    Incident::TYPE_PERMISO_SIN_GOCE,
                     Incident::TYPE_VACACIONES,
-                    Incident::TYPE_INCAPACIDAD,
+                    Incident::TYPE_INCAPACIDAD_LABORAL,
+                    Incident::TYPE_INCAPACIDAD_GENERAL,
                 ])->count(),
                 'pendientes' => $periodIncidents->where('status', Incident::STATUS_PENDING)->count(),
             ],
@@ -99,30 +111,22 @@ class DashboardController extends Controller
                 })
                 ->values()
                 ->all(),
-            'recentUsers' => User::query()
-                ->with('role')
-                ->latest()
-                ->take(5)
-                ->get()
-                ->map(fn (User $recentUser): array => [
-                    'id' => $recentUser->id,
-                    'name' => $recentUser->name,
-                    'initials' => $recentUser->initials(),
-                    'photo_url' => $recentUser->photoUrl(),
-                    'position' => $recentUser->position,
-                    'role_name' => $recentUser->role?->name,
-                    'status' => $recentUser->status,
-                    'status_label' => $recentUser->statusLabel(),
-                    'created_label' => $recentUser->created_at?->format('d/m/Y'),
-                    'show_url' => route('users.show', $recentUser),
-                ])
-                ->values()
-                ->all(),
         ]);
     }
 
     /**
      * Format a duration in minutes, e.g. "1 h 25 min".
+     */
+    /**
+     * Minutes late of an attendance record against the employee schedule.
+     */
+    protected function lateMinutes(AttendanceRecord $record): int
+    {
+        return (int) ($record->lateMinutesFor($record->user->scheduleDayFor($record->date)) ?? 0);
+    }
+
+    /**
+     * Human readable duration used by the dashboard cards.
      */
     protected function durationLabel(int $minutes): string
     {

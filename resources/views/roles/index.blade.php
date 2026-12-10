@@ -18,6 +18,7 @@
             icon="shield"
             vue="roles-module"
             :vue-props="$vueProps"
+            :hide-description-on-mobile="true"
         />
     </div>
 </x-layouts.app>

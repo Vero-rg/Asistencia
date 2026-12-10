@@ -21,9 +21,12 @@ const emit = defineEmits(['update:modelValue', 'updated']);
 const TYPE_TONES = {
     retardo: 'amber',
     falta: 'rose',
-    permiso: 'sky',
-    vacaciones: 'violet',
-    incapacidad: 'slate',
+    permiso_con_goce: 'sky',
+    permiso_sin_goce: 'orange',
+    vacaciones: 'amber',
+    descanso: 'emerald',
+    incapacidad_laboral: 'violet',
+    incapacidad_general: 'slate',
 };
 
 const comments = ref([]);
@@ -194,15 +197,15 @@ async function removeComment(comment) {
     align-items: center;
     gap: 12px;
     padding: 14px 16px;
-    border: 1px solid #eef2f7;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 14px;
-    background: #f8fafc;
+    background: var(--ios-srf-muted);
 }
 
 .comment-head__avatar {
-    background: #e0e7ff;
+    background: var(--ios-tint-soft-2);
     font-weight: 600;
-    color: #4338ca;
+    color: var(--ios-tint-strong);
 }
 
 .comment-head__info {
@@ -213,7 +216,7 @@ async function removeComment(comment) {
     margin: 0;
     font-size: 0.95rem;
     font-weight: 600;
-    color: #0f172a;
+    color: var(--ios-text);
 }
 
 .comment-head__meta {
@@ -223,12 +226,12 @@ async function removeComment(comment) {
     gap: 8px;
     margin: 4px 0 0;
     font-size: 0.76rem;
-    color: #64748b;
+    color: var(--ios-text-muted);
 }
 
 .comment-head__minutes {
     font-weight: 600;
-    color: #c2410c;
+    color: var(--ios-warning-deep-2);
 }
 
 .comment-list {
@@ -245,17 +248,17 @@ async function removeComment(comment) {
     display: flex;
     gap: 10px;
     padding: 12px 14px;
-    border: 1px solid #eef2f7;
+    border: 1px solid var(--ios-line-soft);
     border-radius: 12px;
-    background: #fff;
+    background: var(--ios-srf-solid);
 }
 
 .comment-item__avatar {
     flex-shrink: 0;
-    background: #eef2ff;
+    background: var(--ios-tint-soft);
     font-size: 0.75rem;
     font-weight: 600;
-    color: #4338ca;
+    color: var(--ios-tint-strong);
 }
 
 .comment-item__body {
@@ -272,12 +275,12 @@ async function removeComment(comment) {
 .comment-item__author {
     font-size: 0.8rem;
     font-weight: 600;
-    color: #1e293b;
+    color: var(--ios-text-deep);
 }
 
 .comment-item__date {
     font-size: 0.7rem;
-    color: #94a3b8;
+    color: var(--ios-text-faint);
 }
 
 .comment-item__delete {
@@ -288,14 +291,14 @@ async function removeComment(comment) {
     margin: 6px 0 0;
     font-size: 0.82rem;
     line-height: 1.55;
-    color: #475569;
+    color: var(--ios-text-3);
     white-space: pre-line;
 }
 
 .comment-composer {
     margin-top: 16px;
     padding-top: 16px;
-    border-top: 1px solid #eef2f7;
+    border-top: 1px solid var(--ios-line-soft);
 }
 
 .comment-composer__actions {
@@ -314,27 +317,42 @@ async function removeComment(comment) {
 }
 
 .type-tag--amber {
-    background: #fffbeb;
-    color: #b45309;
+    background: var(--ios-warning-soft);
+    color: var(--ios-warning-text-2);
 }
 
 .type-tag--rose {
-    background: #fff1f2;
-    color: #be123c;
+    background: var(--ios-danger-soft);
+    color: var(--ios-danger-text-2);
 }
 
 .type-tag--sky {
-    background: #f0f9ff;
-    color: #0369a1;
+    background: var(--ios-info-soft);
+    color: var(--ios-info-text);
 }
 
 .type-tag--violet {
-    background: #f5f3ff;
-    color: #6d28d9;
+    background: var(--ios-violet-soft);
+    color: var(--ios-violet-deep);
+}
+
+.type-tag--orange {
+    background: var(--ios-warning-soft-3);
+    color: var(--ios-warning-deep-2);
+}
+
+.type-tag--teal {
+    background: var(--ios-success-soft);
+    color: var(--ios-success-deep-2);
+}
+
+.type-tag--emerald {
+    background: var(--ios-success-soft);
+    color: var(--ios-success-text);
 }
 
 .type-tag--slate {
-    background: #f1f5f9;
-    color: #475569;
+    background: var(--ios-srf-soft);
+    color: var(--ios-text-3);
 }
 </style>

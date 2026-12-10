@@ -1,0 +1,346 @@
+/*
+ * Barra lateral colapsable (solo escritorio).
+ *
+ * El estado vive en la clase `html.sidebar-collapsed`. El componente
+ * `x-sidebar-script` la aplica antes del primer pintado y el botón del pie
+ * de la barra la alterna guardando la preferencia en localStorage.
+ *
+ * Todo está acotado a `#app-sidebar`, así que el cajón móvil conserva siempre
+ * su ancho y sus etiquetas completas.
+ *
+ * Geometría: la barra colapsada mide 5rem. Con el padding actual
+ * (`px-3` del contenedor + `px-2.5` de cada fila) los iconos de 2rem quedan
+ * centrados (12 + 10 + 16 = 38 de 40), y la marca (`px-5` + icono de 2.5rem)
+ * también (20 + 20 = 40). Por eso al colapsar los iconos no se mueven: solo
+ * cambia el ancho y las etiquetas se desvanecen.
+ */
+
+#app-sidebar {
+    transition: width 340ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/*
+ * Etiquetas: se desvanecen y se recogen en ancho mientras la barra cambia de
+ * tamaño. Al expandir esperamos unos milisegundos para que el texto aparezca
+ * cuando ya hay espacio disponible.
+ */
+#app-sidebar [data-sidebar-label] {
+    max-width: 18rem;
+    overflow: hidden;
+    white-space: nowrap;
+    transition:
+        opacity 160ms ease-out,
+        max-width 340ms cubic-bezier(0.22, 0.61, 0.36, 1);
+    transition-delay: 110ms, 0ms;
+}
+
+html.sidebar-collapsed #app-sidebar {
+    width: 5rem;
+}
+
+html.sidebar-collapsed #app-sidebar [data-sidebar-label] {
+    max-width: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition-delay: 0ms, 0ms;
+}
+
+/* Separación entre grupos: más compacta en modo iconos. */
+#app-sidebar [data-sidebar-nav] > :not(:last-child) {
+    transition: margin-block-end 340ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+html.sidebar-collapsed #app-sidebar [data-sidebar-nav] > :not(:last-child) {
+    margin-block-end: 0.75rem;
+}
+
+/*
+ * Tarjeta de cuenta.
+ *
+ * Expandida (y en el cajón móvil) muestra avatar, nombre y las acciones.
+ * En modo iconos se queda solo el avatar: al pulsarlo abre la tarjetita de
+ * cuenta (`.account-popover`), que el script mueve al final del <body>.
+ */
+#app-sidebar [data-sidebar-account] {
+    position: relative;
+    min-height: 0;
+    transition:
+        padding 260ms cubic-bezier(0.22, 0.61, 0.36, 1),
+        min-height 300ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+#app-sidebar [data-sidebar-account-head],
+#app-sidebar [data-sidebar-account-actions] {
+    max-height: 8rem;
+    overflow: hidden;
+    transition:
+        opacity 150ms ease-out,
+        max-height 300ms cubic-bezier(0.22, 0.61, 0.36, 1),
+        margin-top 300ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+html.sidebar-collapsed #app-sidebar [data-sidebar-account] {
+    padding: 0.375rem;
+    min-height: 3rem;
+}
+
+html.sidebar-collapsed #app-sidebar [data-sidebar-account-head],
+html.sidebar-collapsed #app-sidebar [data-sidebar-account-actions] {
+    max-height: 0;
+    margin-top: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Avatar-botón: invisible mientras la tarjeta está completa. */
+.account-trigger {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    cursor: pointer;
+    transition:
+        opacity 170ms ease-out,
+        visibility 170ms,
+        background-color 160ms ease,
+        box-shadow 160ms ease;
+}
+
+html.sidebar-collapsed #app-sidebar .account-trigger {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition-delay: 150ms, 0ms, 0ms, 0ms;
+}
+
+.account-trigger:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.account-trigger:focus-visible {
+    outline: 2px solid rgba(129, 140, 248, 0.85);
+    outline-offset: 2px;
+}
+
+.account-trigger[aria-expanded='true'] {
+    background-color: rgba(255, 255, 255, 0.1);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.account-trigger__avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #818cf8, #7c3aed);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.account-trigger__avatar img,
+.account-popover__avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Tarjetita de cuenta */
+.account-popover {
+    position: fixed;
+    z-index: 80;
+    width: 15rem;
+    padding: 0.5rem;
+    border: 1px solid rgba(203, 213, 225, 0.14);
+    border-radius: 1rem;
+    background-color: #1b1e25;
+    color: #eceef2;
+    box-shadow:
+        0 28px 64px -28px rgba(0, 0, 0, 0.95),
+        0 12px 24px -18px rgba(0, 0, 0, 0.85);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(4px) scale(0.96);
+    transform-origin: bottom left;
+    transition:
+        opacity 150ms ease-out,
+        transform 200ms cubic-bezier(0.22, 0.61, 0.36, 1),
+        visibility 200ms;
+}
+
+.account-popover.is-open {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+}
+
+.account-popover__eyebrow {
+    margin: 0 0 0.35rem;
+    padding-left: 0.35rem;
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #8b93a3;
+}
+
+.account-popover__head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.35rem 0.35rem 0.65rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.account-popover__avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 2.35rem;
+    height: 2.35rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #818cf8, #7c3aed);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.account-popover__name {
+    display: block;
+    overflow: hidden;
+    font-size: 0.86rem;
+    font-weight: 600;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #fff;
+}
+
+.account-popover__role {
+    display: block;
+    overflow: hidden;
+    font-size: 0.7rem;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #98a1b0;
+}
+
+.account-popover__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    margin-top: 0.45rem;
+}
+
+.account-popover__item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.5rem 0.5rem;
+    border: 0;
+    border-radius: 0.65rem;
+    background: transparent;
+    color: #dfe3ea;
+    font-size: 0.8rem;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 130ms ease, color 130ms ease;
+}
+
+.account-popover__item svg {
+    flex: none;
+    width: 1.05rem;
+    height: 1.05rem;
+    opacity: 0.75;
+}
+
+.account-popover__item:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+    color: #fff;
+}
+
+.account-popover__item--danger:hover {
+    background-color: rgba(244, 63, 94, 0.14);
+    color: #fecdd3;
+}
+
+.account-popover__item--danger:hover svg {
+    opacity: 1;
+}
+
+.account-popover__item-label {
+    flex: 1;
+    min-width: 0;
+}
+
+.account-popover__chevron {
+    width: 0.85rem !important;
+    height: 0.85rem !important;
+    opacity: 0.3 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .account-popover,
+    .account-trigger,
+    #app-sidebar [data-sidebar-account-head],
+    #app-sidebar [data-sidebar-account-actions] {
+        transition: none;
+    }
+}
+
+/* Botón contraer/expandir: el icono gira al cambiar de estado. */
+#app-sidebar [data-sidebar-toggle-icon] {
+    transition: transform 340ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+html.sidebar-collapsed #app-sidebar [data-sidebar-toggle-icon] {
+    transform: rotate(180deg);
+}
+
+/*
+ * Tooltip del modo iconos. Se dibuja al final del <body> porque el contenedor
+ * de navegación tiene scroll propio y recortaría cualquier globo interno.
+ */
+.sidebar-tooltip {
+    position: fixed;
+    z-index: 70;
+    padding: 0.3rem 0.55rem;
+    border: 1px solid rgba(203, 213, 225, 0.14);
+    border-radius: 0.55rem;
+    background-color: #23262c;
+    color: #eceef2;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    box-shadow: 0 12px 28px -16px rgba(0, 0, 0, 0.9);
+    opacity: 0;
+    transform: translateY(-50%) translateX(-0.3rem);
+    transition:
+        opacity 130ms ease-out,
+        transform 160ms cubic-bezier(0.22, 0.61, 0.36, 1);
+    pointer-events: none;
+}
+
+.sidebar-tooltip.is-visible {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+}

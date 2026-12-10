@@ -29,20 +29,31 @@ class UserController extends Controller
                     ->map(fn (User $user) => $this->presentUser($user, $request->user()))
                     ->values()
                     ->all(),
-                'roles' => Role::orderBy('name')
-                    ->get(['id', 'name'])
-                    ->map(fn (Role $role) => ['value' => $role->id, 'label' => $role->name])
-                    ->values()
-                    ->all(),
-                'schedules' => Schedule::with('days')
-                    ->orderBy('name')
-                    ->get()
-                    ->map(fn (Schedule $schedule) => ['value' => $schedule->id, 'label' => $schedule->label()])
-                    ->values()
-                    ->all(),
-                'storeUrl' => route('users.store'),
-                'editUserId' => $request->integer('editar') ?: null,
+                'createUrl' => route('users.create'),
             ],
+        ]);
+    }
+
+    /**
+     * Display the dedicated page for creating a new user.
+     */
+    public function create(): View
+    {
+        return view('users.create', [
+            'roles' => Role::orderBy('name')->get(['id', 'name']),
+            'schedules' => Schedule::with('days')->orderBy('name')->get(),
+        ]);
+    }
+
+    /**
+     * Display the dedicated page for editing an existing user.
+     */
+    public function edit(User $user): View
+    {
+        return view('users.edit', [
+            'user' => $user,
+            'roles' => Role::orderBy('name')->get(['id', 'name']),
+            'schedules' => Schedule::with('days')->orderBy('name')->get(),
         ]);
     }
 
@@ -62,7 +73,7 @@ class UserController extends Controller
     /**
      * Store a newly created user.
      */
-    public function store(UserRequest $request): JsonResponse
+    public function store(UserRequest $request): JsonResponse|RedirectResponse
     {
         $data = $request->safe()->except(['photo', 'remove_photo']);
         $generatedPassword = null;
@@ -84,6 +95,13 @@ class UserController extends Controller
 
         $user = User::create($data);
 
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('users.show', $user)
+                ->with('status', 'Usuario creado correctamente.')
+                ->with('generated_password', $generatedPassword);
+        }
+
         return response()->json([
             'message' => 'Usuario creado correctamente.',
             'user' => $this->presentUser($user->load(['role', 'schedule']), $request->user()),
@@ -94,15 +112,13 @@ class UserController extends Controller
     /**
      * Update the given user.
      */
-    public function update(UserRequest $request, User $user): JsonResponse
+    public function update(UserRequest $request, User $user): JsonResponse|RedirectResponse
     {
         $hasAccess = $request->boolean('has_system_access');
         $status = $request->string('status')->toString();
 
         if ($user->is($request->user()) && (! $hasAccess || $status !== User::STATUS_ACTIVE)) {
-            return response()->json([
-                'message' => 'No puedes quitarte el acceso al sistema ni desactivar tu propia cuenta.',
-            ], 422);
+            return $this->failure($request, 'No puedes quitarte el acceso al sistema ni desactivar tu propia cuenta.');
         }
 
         $data = $request->safe()->except(['photo', 'remove_photo']);
@@ -131,6 +147,13 @@ class UserController extends Controller
         }
 
         $user->update($data);
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('users.show', $user)
+                ->with('status', 'Usuario actualizado correctamente.')
+                ->with('generated_password', $generatedPassword);
+        }
 
         return response()->json([
             'message' => 'Usuario actualizado correctamente.',
@@ -216,6 +239,7 @@ class UserController extends Controller
             'last_login_label' => $user->last_login_at?->format('d/m/Y H:i'),
             'is_self' => $currentUser?->is($user) ?? false,
             'show_url' => route('users.show', $user),
+            'edit_url' => route('users.edit', $user),
             'update_url' => route('users.update', $user),
             'delete_url' => route('users.destroy', $user),
         ];
@@ -243,7 +267,7 @@ class UserController extends Controller
             'two_factor_enabled' => filled($user->two_factor_confirmed_at),
             'created_label' => $user->created_at?->format('d/m/Y H:i'),
             'updated_label' => $user->updated_at?->format('d/m/Y H:i'),
-            'edit_url' => route('users.index', ['editar' => $user->getKey()]),
+            'edit_url' => route('users.edit', $user),
             'index_url' => route('users.index'),
         ]);
     }

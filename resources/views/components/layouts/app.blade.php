@@ -18,20 +18,16 @@
                 ['label' => 'Horarios de personal', 'route' => 'schedules.index', 'match' => 'schedules.*', 'icon' => 'calendar-clock'],
                 ['label' => 'Días festivos', 'route' => 'holidays.index', 'match' => 'holidays.*', 'icon' => 'flag'],
                 ['label' => 'Roles y permisos', 'route' => 'roles.index', 'match' => 'roles.*', 'icon' => 'shield'],
+                [
+                    'label' => 'Kiosco de asistencia',
+                    'route' => 'kiosk.index',
+                    'match' => 'kiosk.*',
+                    'icon' => 'scan',
+                    'target' => '_blank',
+                ],
             ],
         ],
     ];
-
-    $allNavigationItems = collect($navigation)->flatMap(fn (array $group) => $group['items']);
-
-    $currentItem = $allNavigationItems->first(fn (array $item) => request()->routeIs($item['match']));
-    $sectionLabel = $currentItem['label'] ?? 'Panel';
-    $pageLabel = filled($title) && $title !== $sectionLabel ? $title : null;
-
-    $breadcrumbs = collect([
-        $sectionLabel !== 'Panel' ? $sectionLabel : null,
-        $pageLabel,
-    ])->filter()->values();
 
     $roleLabel = $user?->role?->name ?? 'Sin rol asignado';
     $todayLabel = now()->locale('es')->translatedFormat('l j \d\e F');
@@ -46,6 +42,9 @@
 
         <title>{{ $title ?? 'Panel administrativo' }} · {{ config('app.name', 'Laravel') }}</title>
 
+        <x-theme-script />
+        <x-sidebar-script />
+
         @fonts
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -55,7 +54,7 @@
     <body class="h-full font-sans text-slate-900 antialiased">
         <div class="flex min-h-screen">
             {{-- Sidebar --}}
-            <aside class="sticky top-0 hidden h-dvh w-[17.5rem] shrink-0 overflow-hidden border-r border-white/5 bg-slate-950 lg:flex lg:flex-col">
+            <aside id="app-sidebar" class="sticky top-0 hidden h-dvh w-[17.5rem] shrink-0 overflow-hidden border-r border-white/5 bg-neutral-950 lg:flex lg:flex-col">
                 <div class="pointer-events-none absolute inset-x-0 -top-24 h-72 bg-gradient-to-b from-indigo-500/25 via-indigo-500/5 to-transparent blur-2xl"></div>
                 <div class="pointer-events-none absolute -bottom-32 -left-20 size-56 rounded-full bg-violet-600/20 blur-3xl"></div>
 
@@ -63,7 +62,7 @@
                     <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-400 via-indigo-500 to-violet-600 text-base font-bold text-white shadow-lg shadow-indigo-950/60 ring-1 ring-inset ring-white/25">
                         {{ mb_substr(config('app.name', 'A'), 0, 1) }}
                     </span>
-                    <span class="min-w-0">
+                    <span class="min-w-0" data-sidebar-label>
                         <span class="block truncate text-[0.95rem] font-semibold tracking-tight text-white">
                             {{ config('app.name', 'Laravel') }}
                         </span>
@@ -78,6 +77,23 @@
                 </div>
 
                 <div class="relative shrink-0 border-t border-white/5 p-3">
+                    <button
+                        type="button"
+                        id="sidebar-toggle"
+                        data-sidebar-tooltip="{{ __('Expandir menú') }}"
+                        data-label-collapse="{{ __('Contraer menú') }}"
+                        data-label-expand="{{ __('Expandir menú') }}"
+                        aria-controls="app-sidebar"
+                        aria-expanded="true"
+                        title="{{ __('Contraer menú') }}"
+                        class="group mb-2 flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium text-slate-400 transition duration-150 hover:bg-white/5 hover:text-white"
+                    >
+                        <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-slate-400 transition duration-150 group-hover:bg-white/10 group-hover:text-slate-200">
+                            <x-icon name="chevrons-left" class="size-[1.05rem]" data-sidebar-toggle-icon />
+                        </span>
+                        <span class="truncate" data-sidebar-label>{{ __('Contraer menú') }}</span>
+                    </button>
+
                     <x-account-card :user="$user" :role="$roleLabel" />
                 </div>
             </aside>
@@ -97,64 +113,27 @@
                             <span class="sr-only">{{ __('Abrir menú') }}</span>
                         </button>
 
-                        <nav aria-label="{{ __('Ruta actual') }}" class="flex min-w-0 items-center gap-2 text-sm">
-                            <a
-                                href="{{ route('dashboard') }}"
-                                @class([
-                                    'items-center gap-1.5 font-medium transition',
-                                    'hidden text-slate-400 hover:text-indigo-600 sm:flex' => $breadcrumbs->isNotEmpty(),
-                                    'flex text-slate-900' => $breadcrumbs->isEmpty(),
-                                ])
-                            >
-                                <x-icon name="grid" class="size-4" />
-                                {{ __('Panel') }}
-                            </a>
-
-                            @if ($breadcrumbs->isNotEmpty())
-                                <x-icon name="chevron-right" class="size-3.5 shrink-0 text-slate-300" />
-
-                                <span class="flex min-w-0 items-center gap-2">
-                                    @if ($currentItem)
-                                        <span class="flex size-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-                                            <x-icon :name="$currentItem['icon']" class="size-4" />
-                                        </span>
-                                    @endif
-
-                                    @foreach ($breadcrumbs as $crumb)
-                                        @if (! $loop->first)
-                                            <x-icon name="chevron-right" class="size-3.5 shrink-0 text-slate-300" />
-                                        @endif
-
-                                        <span @class([
-                                            'truncate',
-                                            'font-semibold text-slate-900' => $loop->first,
-                                            'text-slate-500' => ! $loop->first,
-                                        ])>{{ __($crumb) }}</span>
-                                    @endforeach
-                                </span>
-                            @endif
-                        </nav>
-
-                        <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+                        <div class="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
                             <span class="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-500 xl:inline-flex">
                                 <span class="size-1.5 rounded-full bg-emerald-500"></span>
                                 {{ $todayLabel }}
                             </span>
 
-                            <a
-                                href="{{ route('incidents.index') }}"
-                                title="{{ __('Ir a incidencias') }}"
-                                class="flex size-9 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600"
-                            >
-                                <x-icon name="bell" class="size-5" />
-                                <span class="sr-only">{{ __('Incidencias') }}</span>
-                            </a>
+                            <div
+                                data-vue-component="attendance-clock"
+                                data-props="{{ json_encode([
+                                    'stateUrl' => route('attendance.clock.show'),
+                                    'storeUrl' => route('attendance.clock.store'),
+                                ], JSON_UNESCAPED_UNICODE) }}"
+                            ></div>
+
+                            <x-theme-toggle compact />
                         </div>
                     </div>
                 </header>
 
                 <main class="relative flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-                    <div class="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-indigo-50/70 to-transparent"></div>
+                    <div class="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-indigo-50/70 to-transparent dark:from-indigo-500/10"></div>
 
                     <div class="relative">
                         {{ $slot }}
@@ -173,12 +152,12 @@
         >
             <div
                 data-drawer-overlay
-                class="absolute inset-0 bg-slate-950/60 opacity-0 backdrop-blur-sm transition-opacity duration-200"
+                class="absolute inset-0 bg-neutral-950/60 opacity-0 backdrop-blur-sm transition-opacity duration-200"
             ></div>
 
             <div
                 data-drawer-panel
-                class="relative flex h-full w-[17.5rem] max-w-[85%] -translate-x-full flex-col bg-slate-950 shadow-2xl transition-transform duration-300 ease-out"
+                class="relative flex h-full w-[17.5rem] max-w-[85%] -translate-x-full flex-col bg-neutral-950 shadow-2xl transition-transform duration-300 ease-out"
             >
                 <div class="flex items-center justify-between gap-3 px-5 pt-5 pb-6">
                     <a href="{{ route('dashboard') }}" class="flex min-w-0 items-center gap-3">
@@ -199,6 +178,10 @@
                         <x-icon name="x" class="size-5" />
                         <span class="sr-only">{{ __('Cerrar menú') }}</span>
                     </button>
+                </div>
+
+                <div class="px-4 pb-4">
+                    <x-theme-toggle class="w-full justify-between" />
                 </div>
 
                 <div class="flex-1 overflow-y-auto px-3 pb-4">
