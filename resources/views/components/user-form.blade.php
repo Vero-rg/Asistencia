@@ -323,21 +323,37 @@
                         />
                     </x-ios-field>
 
-                    <div class="flex items-start gap-3 px-5 py-4">
-                        <span class="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-500">
-                            <x-icon name="lock" class="size-4" />
-                        </span>
-                        <div class="min-w-0">
-                            <p class="text-[0.8rem] font-semibold text-slate-700">{{ __('Contraseña automática') }}</p>
-                            <p class="mt-0.5 text-[0.74rem] leading-relaxed text-slate-400">
-                                @if ($editing)
-                                    {{ __('Solo generaremos una contraseña temporal nueva si el empleado todavía no tiene acceso.') }}
-                                @else
-                                    {{ __('Al guardar generaremos una contraseña temporal que verás una sola vez para compartirla con el empleado.') }}
-                                @endif
-                            </p>
+                    @if ($editing)
+                        <x-ios-field
+                            label="Nueva contraseña"
+                            name="password"
+                            hint="{{ __('Opcional. Si capturas una contraseña aquí, reemplazará la actual y el empleado podrá iniciar sesión con ella.') }}"
+                        >
+                            <input
+                                id="password"
+                                name="password"
+                                type="password"
+                                autocomplete="new-password"
+                                minlength="8"
+                                maxlength="72"
+                                placeholder="{{ __('Deja vacío para conservar la actual') }}"
+                                class="ios-field"
+                                data-access-optional
+                            >
+                        </x-ios-field>
+                    @else
+                        <div class="flex items-start gap-3 px-5 py-4">
+                            <span class="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-500">
+                                <x-icon name="lock" class="size-4" />
+                            </span>
+                            <div class="min-w-0">
+                                <p class="text-[0.8rem] font-semibold text-slate-700">{{ __('Contraseña temporal') }}</p>
+                                <p class="mt-0.5 text-[0.74rem] leading-relaxed text-slate-400">
+                                    {{ __('Al guardar generaremos una contraseña temporal y la mostraremos una sola vez en la ficha del empleado para que la compartas.') }}
+                                </p>
+                            </div>
                         </div>
-                    </div>
+                    @endif
                 </div>
 
                 <div data-access-off class="{{ $accessEnabled ? 'hidden' : '' }} px-5 py-5">
@@ -404,26 +420,6 @@
                             </span>
                         </div>
                     </div>
-                </section>
-
-                <section class="ios-card p-4">
-                    <p class="text-[0.6rem] font-bold tracking-[0.18em] text-slate-400 uppercase">
-                        {{ $editing ? __('Al guardar cambios') : __('Al guardar') }}
-                    </p>
-                    <ul class="mt-2.5 space-y-2.5 text-[0.78rem] leading-relaxed text-slate-600">
-                        <li class="flex gap-2">
-                            <x-icon name="check" class="mt-0.5 size-3.5 shrink-0 text-emerald-500" />
-                            <span>{{ $editing ? __('Los cambios se reflejan de inmediato en el directorio y en su ficha.') : __('El empleado aparecerá en el directorio del personal.') }}</span>
-                        </li>
-                        <li class="flex gap-2">
-                            <x-icon name="check" class="mt-0.5 size-3.5 shrink-0 text-emerald-500" />
-                            <span>{{ $editing ? __('Si habilitas el acceso, generaremos una contraseña temporal de un solo uso.') : __('Si habilitas el acceso, se generará una contraseña temporal de un solo uso.') }}</span>
-                        </li>
-                        <li class="flex gap-2">
-                            <x-icon name="check" class="mt-0.5 size-3.5 shrink-0 text-emerald-500" />
-                            <span>{{ $editing ? __('Puedes volver a la ficha del empleado cuando termines.') : __('Podrás editar sus datos y horario cuando quieras desde su ficha.') }}</span>
-                        </li>
-                    </ul>
                 </section>
 
                 <div class="flex flex-col gap-2">
@@ -520,6 +516,11 @@
                     } else {
                         field.removeAttribute('required');
                     }
+                });
+
+                // La contraseña opcional no viaja si el acceso está apagado.
+                form.querySelectorAll('[data-access-optional]').forEach((field) => {
+                    field.disabled = !enabled;
                 });
             };
 

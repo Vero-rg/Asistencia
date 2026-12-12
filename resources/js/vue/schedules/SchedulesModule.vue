@@ -4,13 +4,11 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import {
     ArrowDown,
     ArrowUp,
-    CircleCheck,
     Clock,
     CoffeeCup,
     Odometer,
     Plus,
     Search,
-    Timer,
     UserFilled,
 } from '@element-plus/icons-vue';
 
@@ -53,68 +51,12 @@ const filteredSchedules = computed(() => {
     );
 });
 
-const statsOpen = ref(false);
 const expandedIds = ref([]);
 
 function toggleCard(id) {
     expandedIds.value = expandedIds.value.includes(id)
         ? expandedIds.value.filter((value) => value !== id)
         : [...expandedIds.value, id];
-}
-
-const stats = computed(() => {
-    const total = rows.value.length;
-    const active = rows.value.filter((schedule) => schedule.is_active).length;
-    const employees = rows.value.reduce((sum, schedule) => sum + schedule.users_count, 0);
-    const averageMinutes = total
-        ? Math.round(rows.value.reduce((sum, schedule) => sum + schedule.weekly_minutes, 0) / total)
-        : 0;
-
-    return [
-        {
-            key: 'total',
-            label: 'Horarios creados',
-            shortLabel: 'Horarios',
-            value: total,
-            icon: Clock,
-            tone: 'indigo',
-        },
-        {
-            key: 'active',
-            label: 'Activos',
-            shortLabel: 'Activos',
-            value: active,
-            icon: CircleCheck,
-            tone: 'emerald',
-        },
-        {
-            key: 'hours',
-            label: 'Promedio semanal',
-            shortLabel: 'Promedio',
-            value: formatMinutes(averageMinutes),
-            icon: Timer,
-            tone: 'amber',
-        },
-        {
-            key: 'employees',
-            label: 'Empleados asignados',
-            shortLabel: 'Asignados',
-            value: employees,
-            icon: UserFilled,
-            tone: 'violet',
-        },
-    ];
-});
-
-function formatMinutes(total) {
-    const hours = Math.floor(total / 60);
-    const minutes = total % 60;
-
-    if (hours === 0) {
-        return `${minutes} min`;
-    }
-
-    return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
 }
 
 function openCreate() {
@@ -215,39 +157,6 @@ async function confirmDelete(schedule) {
             <span class="module-legend__hint">
                 En móvil toca el día para ver sus horas; el botón de editar abre el horario completo.
             </span>
-        </div>
-
-        <button
-            type="button"
-            class="stats-summary"
-            :aria-expanded="statsOpen"
-            @click="statsOpen = !statsOpen"
-        >
-            <span class="stats-summary__chips">
-                <span v-for="stat in stats" :key="stat.key" class="stats-summary__chip">
-                    <strong>{{ stat.value }}</strong>
-                    {{ stat.shortLabel }}
-                </span>
-            </span>
-            <span class="stats-summary__toggle">
-                <span class="stats-summary__toggle-text">{{ statsOpen ? 'Ocultar' : 'Resumen' }}</span>
-                <el-icon :size="11">
-                    <ArrowUp v-if="statsOpen" />
-                    <ArrowDown v-else />
-                </el-icon>
-            </span>
-        </button>
-
-        <div class="stats-grid" :class="{ 'is-open': statsOpen }">
-            <div v-for="stat in stats" :key="stat.key" class="stat-card" :class="`stat-card--${stat.tone}`">
-                <span class="stat-card__icon">
-                    <el-icon :size="20"><component :is="stat.icon" /></el-icon>
-                </span>
-                <div class="stat-card__body">
-                    <p class="stat-card__value">{{ stat.value }}</p>
-                    <p class="stat-card__label">{{ stat.label }}</p>
-                </div>
-            </div>
         </div>
 
         <div v-if="filteredSchedules.length" class="schedule-grid">
@@ -473,130 +382,6 @@ async function confirmDelete(schedule) {
 .module-legend__hint {
     margin-left: auto;
     color: var(--ios-text-faint);
-}
-
-/* Resumen colapsable */
-
-.stats-summary {
-    display: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.6rem;
-    width: 100%;
-    padding: 0.6rem 0.75rem;
-    border: 1px solid var(--ios-hairline);
-    border-radius: 1.1rem;
-    background-color: var(--ios-srf-solid);
-    box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
-    cursor: pointer;
-    text-align: left;
-}
-
-.stats-summary__chips {
-    display: flex;
-    flex: 1 1 auto;
-    flex-wrap: wrap;
-    gap: 4px 5px;
-    min-width: 0;
-}
-
-.stats-summary__chip {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 4px;
-    padding: 3px 8px;
-    border-radius: 999px;
-    background-color: var(--ios-srf-soft);
-    font-size: 0.68rem;
-    font-weight: 600;
-    color: var(--ios-text-3);
-    white-space: nowrap;
-}
-
-.stats-summary__chip strong {
-    font-size: 0.82rem;
-    color: var(--ios-text);
-}
-
-.stats-summary__toggle {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 3px;
-    font-size: 0.66rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--ios-tint);
-    white-space: nowrap;
-}
-
-/* Tarjetas de estadística */
-
-.stats-grid {
-    display: grid;
-    gap: 0.85rem;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-}
-
-.stat-card {
-    display: flex;
-    align-items: center;
-    gap: 0.85rem;
-    padding: 0.9rem 1rem;
-    border: 1px solid var(--ios-hairline);
-    border-radius: 1.15rem;
-    background-color: var(--ios-srf-solid);
-    box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
-}
-
-.stat-card__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.6rem;
-    height: 2.6rem;
-    flex-shrink: 0;
-    border-radius: 0.85rem;
-}
-
-.stat-card--indigo .stat-card__icon {
-    background-color: var(--ios-tint-soft);
-    color: var(--ios-tint-fg);
-}
-
-.stat-card--emerald .stat-card__icon {
-    background-color: var(--ios-success-soft);
-    color: var(--ios-success-text-2);
-}
-
-.stat-card--amber .stat-card__icon {
-    background-color: var(--ios-warning-soft);
-    color: var(--ios-warning-text-3);
-}
-
-.stat-card--violet .stat-card__icon {
-    background-color: var(--ios-violet-soft);
-    color: var(--ios-violet);
-}
-
-.stat-card__body {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.25;
-}
-
-.stat-card__value {
-    margin: 0;
-    font-size: 1.4rem;
-    font-weight: 650;
-    color: var(--ios-text);
-}
-
-.stat-card__label {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--ios-text-muted);
 }
 
 /* Tarjetas de horario */
@@ -886,45 +671,6 @@ async function confirmDelete(schedule) {
 }
 
 @media (max-width: 820px) {
-    .stats-summary {
-        display: flex;
-    }
-
-    .stats-grid {
-        display: none;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.6rem;
-    }
-
-    .stats-grid.is-open {
-        display: grid;
-    }
-
-    .stat-card {
-        gap: 0.6rem;
-        padding: 0.75rem;
-        border-radius: 1rem;
-    }
-
-    .stat-card__icon {
-        width: 2rem;
-        height: 2rem;
-        border-radius: 0.65rem;
-    }
-
-    .stat-card__icon :deep(.el-icon) {
-        font-size: 16px;
-    }
-
-    .stat-card__value {
-        font-size: 1.1rem;
-    }
-
-    .stat-card__label {
-        font-size: 0.68rem;
-        line-height: 1.25;
-    }
-
     .module-legend__hint {
         margin-left: 0;
         flex-basis: 100%;
@@ -1026,23 +772,6 @@ async function confirmDelete(schedule) {
 }
 
 @media (max-width: 420px) {
-    .stats-summary {
-        padding: 0.55rem 0.65rem;
-    }
-
-    .stats-summary__toggle-text {
-        display: none;
-    }
-
-    .stats-summary__chip {
-        font-size: 0.62rem;
-        padding: 2px 7px;
-    }
-
-    .stats-summary__chip strong {
-        font-size: 0.75rem;
-    }
-
     .schedules-toolbar__actions > .ios-button .el-icon {
         display: none;
     }

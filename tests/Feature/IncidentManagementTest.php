@@ -125,7 +125,7 @@ class IncidentManagementTest extends TestCase
         return $this->islandProps($html, 'period-detail');
     }
 
-    public function test_incidents_page_lists_the_payroll_periods_with_payment_dates(): void
+    public function test_incidents_page_lists_only_the_current_payroll_period(): void
     {
         Incident::create([
             ...$this->incidentPayload(),
@@ -141,9 +141,10 @@ class IncidentManagementTest extends TestCase
         $this->assertSame('Miércoles', $props['settings']['payment_weekday_label']);
         $this->assertSame(route('incidents.settings.update'), $props['settingsUrl']);
 
-        $this->assertCount(7, $props['periods']);
+        // Los periodos anteriores no se listan: solo queda el vigente.
+        $this->assertCount(1, $props['periods']);
 
-        $current = $props['periods'][6];
+        $current = $props['periods'][0];
         $this->assertSame('2026-11-30', $current['start_date']);
         $this->assertSame('2026-12-06', $current['end_date']);
         $this->assertTrue($current['is_current']);
@@ -160,10 +161,6 @@ class IncidentManagementTest extends TestCase
         );
 
         $this->assertSame($current['key'], $props['currentPeriodKey']);
-        $this->assertSame($current['key'], $props['periods'][6]['key']);
-
-        // Solo el periodo actual y los anteriores: no hay periodos por iniciar.
-        $this->assertTrue($props['periods'][0]['is_closed']);
         $this->assertFalse(collect($props['periods'])->contains(fn (array $period): bool => $period['is_upcoming']));
     }
 
@@ -238,6 +235,41 @@ class IncidentManagementTest extends TestCase
             route('incidents.period.recibos', ['start' => '2026-11-30', 'end' => '2026-12-06']),
             $props['urls']['recibos'],
         );
+    }
+
+    public function test_the_day_check_reports_an_existing_incident(): void
+    {
+        Incident::create([
+            ...$this->incidentPayload(['type' => Incident::TYPE_DESCANSO]),
+            'created_by' => $this->admin->id,
+        ]);
+
+        $this->getJson(route('incidents.day', ['user_id' => $this->employee->id, 'date' => '2026-12-03']))
+            ->assertOk()
+            ->assertJsonPath('incident.type', Incident::TYPE_DESCANSO)
+            ->assertJsonPath('incident.type_label', 'Día de descanso')
+            ->assertJsonPath('attendance', null);
+
+        // Al editar la misma incidencia no debe marcarse como conflicto.
+        $incident = Incident::query()->firstOrFail();
+
+        $this->getJson(route('incidents.day', [
+            'user_id' => $this->employee->id,
+            'date' => '2026-12-03',
+            'ignore' => $incident->id,
+        ]))
+            ->assertOk()
+            ->assertJsonPath('incident', null);
+    }
+
+    public function test_the_day_check_returns_the_attendance_of_that_day(): void
+    {
+        AttendanceRecord::create($this->attendancePayload());
+
+        $this->getJson(route('incidents.day', ['user_id' => $this->employee->id, 'date' => '2026-12-03']))
+            ->assertOk()
+            ->assertJsonPath('incident', null)
+            ->assertJsonPath('attendance.check_in', '09:05');
     }
 
     public function test_the_period_grid_links_the_previous_and_next_period(): void
@@ -721,6 +753,19 @@ class IncidentManagementTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('incident.status', Incident::STATUS_PENDING)
             ->assertJsonPath('incident.status_label', 'Pendiente');
+    }
+
+    public function test_the_incident_detail_is_kept_short_enough_to_show_in_the_day_row(): void
+    {
+        $this->postJson('/incidencias', $this->incidentPayload(['reason' => str_repeat('a', 121)]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('reason');
+
+        $reason = 'No se presentó: avisó por teléfono a las 8:10.';
+
+        $this->postJson('/incidencias', $this->incidentPayload(['reason' => $reason]))
+            ->assertCreated()
+            ->assertJsonPath('incident.reason', $reason);
     }
 
     public function test_a_retardo_is_no_longer_an_incident_type(): void

@@ -193,54 +193,64 @@
                             </span>
                         </dd>
                     </div>
-
-                    <div class="flex items-start justify-between gap-4 py-2.5 sm:py-3">
-                        <dt class="text-slate-500">{{ __('Horario') }}</dt>
-                        <dd class="text-right font-medium text-slate-900">
-                            {{ $detail['schedule_name'] ?? __('Sin horario asignado') }}
-                        </dd>
-                    </div>
                 </dl>
-            </section>
 
-            {{-- Horario asignado --}}
-            <section class="ios-card p-4 sm:p-6">
-                <header class="flex items-center gap-2.5">
-                    <span class="flex size-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
-                        <x-icon name="clock" class="size-4" />
-                    </span>
-                    <h2 class="text-sm font-semibold text-slate-900">{{ __('Horario asignado') }}</h2>
-                </header>
-
-                @if ($detail['schedule_name'])
-                    <div class="mt-4 flex items-end justify-between gap-4">
-                        <div>
-                            <p class="text-lg font-semibold text-slate-900">{{ $detail['schedule_name'] }}</p>
-                            <p class="mt-0.5 text-sm text-slate-500">{{ $detail['schedule_days_summary'] }}</p>
-                        </div>
-                        <div class="text-right">
-                            <p class="text-2xl font-bold leading-none text-indigo-600">{{ $detail['schedule_weekly_hours'] }}</p>
-                            <p class="mt-1 text-[0.62rem] font-semibold uppercase tracking-widest text-slate-400">
-                                {{ __('por semana') }}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="mt-3 flex flex-wrap gap-1.5 sm:mt-4 sm:gap-2">
-                        <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-                            {{ $detail['schedule_time_range'] }}
-                        </span>
-                        <span class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-                            {{ $detail['schedule_working_days'] }} {{ __('día(s) laborable(s)') }}
+                {{-- Horario: el detalle se despliega sin salir de la ficha. --}}
+                <div class="mt-1 border-t border-slate-100 pt-3 text-[0.82rem] sm:text-sm">
+                    <div class="flex items-start justify-between gap-4">
+                        <span class="text-slate-500">{{ __('Horario') }}</span>
+                        <span class="text-right font-medium text-slate-900">
+                            {{ $detail['schedule_name'] ?? __('Sin horario asignado') }}
                         </span>
                     </div>
-                @else
-                    <div class="mt-4 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center">
-                        <x-icon name="clock" class="size-6 text-slate-300" />
-                        <p class="text-sm font-medium text-slate-500">{{ __('Sin horario asignado') }}</p>
-                        <p class="text-xs text-slate-400">{{ __('Asigna un horario para calcular entradas, salidas y retardos.') }}</p>
-                    </div>
-                @endif
+
+                    @if ($detail['schedule_name'])
+                        <details class="group mt-2">
+                            <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-[0.72rem] font-semibold text-slate-600 transition select-none hover:bg-slate-200/80 [&::-webkit-details-marker]:hidden">
+                                <x-icon name="clock" class="size-3.5" />
+                                {{ __('Ver detalle del horario') }}
+                                <x-icon name="chevron-down" class="size-3.5 text-slate-400 transition group-open:rotate-180" />
+                            </summary>
+
+                            <div class="mt-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3">
+                                <ul class="space-y-1.5">
+                                    @foreach ($detail['schedule_days'] as $day)
+                                        <li class="flex items-center justify-between gap-3 text-[0.78rem]">
+                                            <span class="{{ $day['is_working_day'] ? 'text-slate-600' : 'text-slate-400' }}">
+                                                {{ $day['label'] }}
+                                            </span>
+                                            <span class="text-right">
+                                                <span class="{{ $day['is_working_day'] ? 'font-semibold text-slate-900' : 'text-slate-400' }}">
+                                                    {{ $day['hours_label'] }}
+                                                </span>
+                                                @if ($day['duration_label'])
+                                                    <span class="block text-[0.68rem] text-slate-400">{{ $day['duration_label'] }}</span>
+                                                @endif
+                                            </span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+
+                                <div class="mt-3 grid gap-2 border-t border-slate-200 pt-3 sm:grid-cols-2">
+                                    <div>
+                                        <p class="text-[0.58rem] font-semibold tracking-[0.12em] text-slate-400 uppercase">{{ __('Total semanal') }}</p>
+                                        <p class="mt-0.5 text-[0.85rem] font-semibold text-slate-900">
+                                            {{ $detail['schedule_weekly_hours'] }}
+                                            <span class="text-[0.7rem] font-normal text-slate-400">
+                                                · {{ __(':days días laborables', ['days' => $detail['schedule_working_days']]) }}
+                                            </span>
+                                        </p>
+                                    </div>
+
+                                    <div>
+                                        <p class="text-[0.58rem] font-semibold tracking-[0.12em] text-slate-400 uppercase">{{ __('Días de descanso') }}</p>
+                                        <p class="mt-0.5 text-[0.85rem] font-semibold text-slate-900">{{ $detail['schedule_rest_days'] }}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </details>
+                    @endif
+                </div>
             </section>
 
             {{-- Acceso al sistema --}}
@@ -296,63 +306,6 @@
                 @endif
             </section>
 
-            {{-- Seguridad de la cuenta --}}
-            <section class="ios-card p-4 sm:p-6">
-                <header class="flex items-center gap-2.5">
-                    <span class="flex size-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                        <x-icon name="check-circle" class="size-4" />
-                    </span>
-                    <h2 class="text-sm font-semibold text-slate-900">{{ __('Seguridad de la cuenta') }}</h2>
-                </header>
-
-                <dl class="mt-2 divide-y divide-slate-100 text-[0.82rem] sm:mt-3 sm:text-sm">
-                    <div class="flex items-start justify-between gap-4 py-2.5 sm:py-3">
-                        <dt class="text-slate-500">{{ __('Último acceso') }}</dt>
-                        <dd class="text-right font-medium text-slate-900">
-                            {{ $detail['last_login_label'] ?? __('Todavía no inicia sesión') }}
-                            @if ($detail['last_login_ip'])
-                                <span class="mt-0.5 block text-xs font-normal text-slate-500">{{ $detail['last_login_ip'] }}</span>
-                            @endif
-                        </dd>
-                    </div>
-
-                    <div class="flex items-start justify-between gap-4 py-2.5 sm:py-3">
-                        <dt class="text-slate-500">{{ __('Autenticación en dos pasos') }}</dt>
-                        <dd class="text-right font-medium text-slate-900">
-                            {{ $detail['two_factor_enabled'] ? __('Activada') : __('Desactivada') }}
-                        </dd>
-                    </div>
-
-                    <div class="flex items-start justify-between gap-4 py-2.5 sm:py-3">
-                        <dt class="text-slate-500">{{ __('Correo verificado') }}</dt>
-                        <dd class="text-right font-medium text-slate-900">
-                            {{ $detail['email_verified_label'] ?? __('Pendiente') }}
-                        </dd>
-                    </div>
-                </dl>
-            </section>
-
-            {{-- Registro --}}
-            <section class="ios-card p-4 sm:p-6 lg:col-span-2">
-                <header class="flex items-center gap-2.5">
-                    <span class="flex size-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
-                        <x-icon name="home" class="size-4" />
-                    </span>
-                    <h2 class="text-sm font-semibold text-slate-900">{{ __('Registro') }}</h2>
-                </header>
-
-                <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-                    <div class="flex items-start justify-between gap-4 py-1">
-                        <dt class="text-slate-500">{{ __('Creado') }}</dt>
-                        <dd class="text-right font-medium text-slate-900">{{ $detail['created_label'] ?? '—' }}</dd>
-                    </div>
-
-                    <div class="flex items-start justify-between gap-4 py-1">
-                        <dt class="text-slate-500">{{ __('Última actualización') }}</dt>
-                        <dd class="text-right font-medium text-slate-900">{{ $detail['updated_label'] ?? '—' }}</dd>
-                    </div>
-                </dl>
-            </section>
         </div>
     </div>
 

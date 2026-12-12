@@ -4,14 +4,10 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import {
     ArrowDown,
     ArrowUp,
-    Calendar,
     Download,
     Filter,
-    Flag,
     Plus,
     Search,
-    Sunny,
-    Timer,
 } from '@element-plus/icons-vue';
 
 import IconAction from '../components/IconAction.vue';
@@ -64,57 +60,9 @@ const formVisible = ref(false);
 const editingHoliday = ref(null);
 const importVisible = ref(false);
 const deletingId = ref(null);
-const statsOpen = ref(false);
 const filtersOpen = ref(false);
 
 const activeFiltersCount = computed(() => (typeFilter.value ? 1 : 0) + (String(yearFilter.value) === 'all' ? 1 : 0));
-
-const nextHoliday = computed(() => {
-    const upcoming = rows.value
-        .filter((holiday) => holiday.is_upcoming)
-        .sort((first, second) => first.days_until - second.days_until);
-
-    return upcoming[0] ?? null;
-});
-
-const stats = computed(() => [
-    {
-        key: 'total',
-        label: 'Días festivos',
-        shortLabel: 'Festivos',
-        value: rows.value.length,
-        hint: null,
-        icon: Calendar,
-        tone: 'indigo',
-    },
-    {
-        key: 'federal',
-        label: 'Federales (LFT)',
-        shortLabel: 'Federales',
-        value: rows.value.filter((holiday) => holiday.type === 'federal').length,
-        hint: null,
-        icon: Flag,
-        tone: 'violet',
-    },
-    {
-        key: 'year',
-        label: `En ${props.currentYear}`,
-        shortLabel: 'Año',
-        value: rows.value.filter((holiday) => holiday.year === props.currentYear).length,
-        hint: null,
-        icon: Sunny,
-        tone: 'amber',
-    },
-    {
-        key: 'next',
-        label: 'Próximo feriado',
-        shortLabel: 'Próximo',
-        value: nextHoliday.value?.when_label ?? '—',
-        hint: nextHoliday.value?.name ?? null,
-        icon: Timer,
-        tone: 'emerald',
-    },
-]);
 
 const filteredHolidays = computed(() => {
     const term = search.value.trim().toLowerCase();
@@ -314,45 +262,6 @@ async function confirmDelete(holiday) {
             </div>
         </div>
 
-        <button
-            type="button"
-            class="stats-summary"
-            :aria-expanded="statsOpen"
-            @click="statsOpen = !statsOpen"
-        >
-            <span class="stats-summary__chips">
-                <span v-for="stat in stats" :key="stat.key" class="stats-summary__chip">
-                    <strong>{{ stat.value }}</strong>
-                    {{ stat.shortLabel ?? stat.label }}
-                </span>
-            </span>
-            <span class="stats-summary__toggle">
-                <span class="stats-summary__toggle-text">{{ statsOpen ? 'Ocultar' : 'Resumen' }}</span>
-                <el-icon :size="11">
-                    <ArrowUp v-if="statsOpen" />
-                    <ArrowDown v-else />
-                </el-icon>
-            </span>
-        </button>
-
-        <div class="stats-grid" :class="{ 'is-open': statsOpen }">
-            <div
-                v-for="stat in stats"
-                :key="stat.key"
-                class="stat-card"
-                :class="`stat-card--${stat.tone}`"
-            >
-                <span class="stat-card__icon">
-                    <el-icon :size="20"><component :is="stat.icon" /></el-icon>
-                </span>
-                <div class="stat-card__body">
-                    <p class="stat-card__value">{{ stat.value }}</p>
-                    <p class="stat-card__label">{{ stat.label }}</p>
-                    <p v-if="stat.hint" class="stat-card__hint">{{ stat.hint }}</p>
-                </div>
-            </div>
-        </div>
-
         <div v-if="yearGroups.length" class="year-groups">
             <section v-for="group in yearGroups" :key="group.year" class="year-group">
                 <header class="year-group__head">
@@ -538,138 +447,6 @@ async function confirmDelete(holiday) {
     flex-wrap: wrap;
     gap: 8px;
     margin-left: auto;
-}
-
-/* Métricas */
-.stats-summary {
-    display: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--ios-line);
-    border-radius: 14px;
-    background: var(--ios-srf-solid);
-    box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
-    cursor: pointer;
-    text-align: left;
-}
-
-.stats-summary__chips {
-    display: flex;
-    flex: 1 1 auto;
-    flex-wrap: wrap;
-    gap: 4px 5px;
-    min-width: 0;
-}
-
-.stats-summary__chip {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 4px;
-    padding: 3px 8px;
-    border-radius: 999px;
-    background: var(--ios-srf-soft);
-    font-size: 0.68rem;
-    font-weight: 600;
-    color: var(--ios-text-3);
-    white-space: nowrap;
-}
-
-.stats-summary__chip strong {
-    font-size: 0.82rem;
-    color: var(--ios-text);
-}
-
-.stats-summary__toggle {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 3px;
-    font-size: 0.66rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--ios-tint-fg);
-    white-space: nowrap;
-}
-
-.stats-grid {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-}
-
-.stat-card {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 16px 18px;
-    border: 1px solid var(--ios-line-soft);
-    border-radius: 16px;
-    background: var(--ios-srf-solid);
-    box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
-}
-
-.stat-card__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 42px;
-    height: 42px;
-    border-radius: 13px;
-    flex-shrink: 0;
-}
-
-.stat-card--indigo .stat-card__icon {
-    background: var(--ios-tint-soft);
-    color: var(--ios-tint-fg);
-}
-
-.stat-card--violet .stat-card__icon {
-    background: var(--ios-violet-soft);
-    color: var(--ios-violet);
-}
-
-.stat-card--amber .stat-card__icon {
-    background: var(--ios-warning-soft);
-    color: var(--ios-warning-text-3);
-}
-
-.stat-card--emerald .stat-card__icon {
-    background: var(--ios-success-soft);
-    color: var(--ios-success-text-2);
-}
-
-.stat-card__body {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.25;
-    min-width: 0;
-}
-
-.stat-card__value {
-    margin: 0;
-    font-size: 1.45rem;
-    font-weight: 650;
-    color: var(--ios-text);
-}
-
-.stat-card__label {
-    margin: 0;
-    font-size: 0.76rem;
-    color: var(--ios-text-muted);
-}
-
-.stat-card__hint {
-    margin: 2px 0 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 0.7rem;
-    font-weight: 600;
-    color: var(--ios-text-3);
 }
 
 /* Años */
@@ -907,48 +684,6 @@ async function confirmDelete(holiday) {
     }
 }
 
-@media (max-width: 820px) {
-    .stats-summary {
-        display: flex;
-    }
-
-    .stats-grid {
-        display: none;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-    }
-
-    .stats-grid.is-open {
-        display: grid;
-    }
-
-    .stat-card {
-        gap: 10px;
-        padding: 12px;
-        border-radius: 14px;
-    }
-
-    .stat-card__icon {
-        width: 32px;
-        height: 32px;
-        border-radius: 10px;
-    }
-
-    .stat-card__icon :deep(.el-icon) {
-        font-size: 16px;
-    }
-
-    .stat-card__value {
-        font-size: 1.15rem;
-    }
-
-    .stat-card__label,
-    .stat-card__hint {
-        font-size: 0.68rem;
-        line-height: 1.25;
-    }
-}
-
 @media (max-width: 640px) {
     .holidays-toolbar {
         gap: 8px;
@@ -1068,23 +803,6 @@ async function confirmDelete(holiday) {
     }
 }
 @media (max-width: 420px) {
-    .stats-summary {
-        padding: 9px 10px;
-    }
-
-    .stats-summary__toggle-text {
-        display: none;
-    }
-
-    .stats-summary__chip {
-        font-size: 0.62rem;
-        padding: 2px 7px;
-    }
-
-    .stats-summary__chip strong {
-        font-size: 0.75rem;
-    }
-
     .holidays-toolbar__actions :deep(.el-button .el-icon) {
         display: none;
     }

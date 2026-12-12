@@ -59,7 +59,7 @@ const STATUS_TYPES = {
 };
 
 const orderedPeriods = computed(() => {
-    // Solo existen el periodo actual y los anteriores: no se listan periodos por iniciar.
+    // El servidor manda únicamente el periodo vigente: los anteriores ya no se listan.
     const current = periodList.value.filter((period) => period.is_current);
     const previous = periodList.value
         .filter((period) => !period.is_current)
@@ -230,8 +230,8 @@ function shortDate(isoDate) {
                 <div>
                     <h2 class="panel__title">Periodos de nómina</h2>
                     <p class="panel__hint">
-                        Haz clic en un periodo para ver la asistencia de cada persona. Solo verás el periodo actual y
-                        los anteriores; el siguiente se registra cuando inicia.
+                        Haz clic en el periodo para ver la asistencia de cada persona. Solo se muestra el periodo en
+                        curso: los anteriores dejan de listarse y el siguiente aparece cuando inicia.
                     </p>
                 </div>
 

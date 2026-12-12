@@ -65,6 +65,7 @@ Route::middleware('auth')->group(function () {
         Route::get('periodo/{start}/{end}/recibos', [IncidentController::class, 'receipts'])
             ->name('period.recibos')
             ->where(['start' => '\d{4}-\d{2}-\d{2}', 'end' => '\d{4}-\d{2}-\d{2}']);
+        Route::get('dia', [IncidentController::class, 'dayState'])->name('day');
         Route::put('configuracion', [IncidentController::class, 'updateSettings'])->name('settings.update');
         Route::patch('{incident}/estado', [IncidentController::class, 'updateStatus'])->name('status.update')->whereNumber('incident');
         Route::post('{incident}/comentarios', [IncidentController::class, 'storeComment'])->name('comments.store')->whereNumber('incident');

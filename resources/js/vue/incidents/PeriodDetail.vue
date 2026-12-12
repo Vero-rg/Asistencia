@@ -97,8 +97,6 @@ const selectedDates = ref(props.days.map((day) => day.date));
 const onlyWithActivity = ref(false);
 
 const SYNC_INTERVAL = 15000;
-const lastSyncAt = ref(new Date());
-const syncFailed = ref(false);
 let syncTimer = null;
 
 const attendanceDialogVisible = ref(false);
@@ -360,7 +358,14 @@ function editFromRecords() {
     openAttendance(row.user, day);
 }
 
-const today = computed(() => props.days.find((day) => day.is_today)?.date ?? props.period.start_date);
+/**
+ * Fecha de hoy en formato Y-m-d, independiente del periodo que se esté viendo.
+ */
+function isoToday() {
+    const now = new Date();
+
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
 
 const emptyDescription = computed(() => {
     if (!allDatesSelected.value || onlyWithActivity.value) {
@@ -461,8 +466,6 @@ async function refresh(silent = true) {
         });
 
         if (!response.ok) {
-            syncFailed.value = true;
-
             if (!silent) {
                 ElMessage.error('No se pudo actualizar el periodo.');
             }
@@ -474,13 +477,9 @@ async function refresh(silent = true) {
         attendanceList.value = data.attendance ?? [];
         incidentsList.value = data.incidents ?? [];
         summaryState.value = data.summary ?? summaryState.value;
-        lastSyncAt.value = new Date();
-        syncFailed.value = false;
 
         return true;
     } catch (error) {
-        syncFailed.value = true;
-
         if (!silent) {
             ElMessage.error('No se pudo conectar con el servidor.');
         }
@@ -545,26 +544,6 @@ onBeforeUnmount(() => {
     window.removeEventListener('attendance:registered', handleAttendanceRegistered);
 });
 
-const syncLabel = computed(() => {
-    if (refreshing.value) {
-        return 'Sincronizando';
-    }
-
-    if (syncFailed.value) {
-        return 'Sin conexión';
-    }
-
-    const time = lastSyncAt.value
-        ? lastSyncAt.value.toLocaleTimeString('es-MX', {
-              hour: '2-digit',
-              minute: '2-digit',
-              hour12: false,
-          })
-        : '';
-
-    return time ? `En vivo · ${time}` : 'En vivo';
-});
-
 function openAttendance(employee, day) {
     editingRecord.value = day.record;
     attendancePreset.user_id = employee.id;
@@ -585,6 +564,9 @@ function openIncident(employee, day, incident = null) {
 }
 
 async function handleSaved(message) {
+    incidentDialogVisible.value = false;
+    attendanceDialogVisible.value = false;
+
     await refresh();
 
     if (message) {
@@ -600,6 +582,10 @@ async function quickIncident(employee, day, command) {
     }
 
     if (day.record && !(await confirmDayRecordsRemoval(day, preset.label))) {
+        return;
+    }
+
+    if (day.incident && !(await confirmIncidentReplacement(day, preset.label))) {
         return;
     }
 
@@ -642,6 +628,27 @@ function dayRecordLabel(day) {
         : 'sin horario';
 
     return `un registro de asistencia (${range})`;
+}
+
+/**
+ * Si el día ya tiene una incidencia, se pregunta antes de reemplazarla.
+ */
+async function confirmIncidentReplacement(day, label) {
+    try {
+        await ElMessageBox.confirm(
+            `Ese día ya tiene «${incidentLabel(day.incident)}». Al agregar «${label}» se reemplazará esa incidencia.`,
+            'Ese día ya tiene una incidencia',
+            {
+                confirmButtonText: 'Sí, reemplazar',
+                cancelButtonText: 'Cancelar',
+                type: 'warning',
+            },
+        );
+
+        return true;
+    } catch (error) {
+        return false;
+    }
 }
 
 /**
@@ -763,11 +770,15 @@ function handleCommand(command, employee, day) {
     }
 }
 
+/**
+ * Nueva incidencia: siempre arranca en el día de hoy y sin empleado elegido,
+ * para que nadie guarde por error sobre la persona que quedó seleccionada.
+ */
 function openNewIncident() {
     editingIncident.value = null;
     incidentConflict.value = null;
-    incidentPreset.user_id = props.users[0]?.id ?? null;
-    incidentPreset.date = today.value;
+    incidentPreset.user_id = null;
+    incidentPreset.date = isoToday();
     incidentPreset.type = props.incidentTypes[0]?.value ?? '';
     incidentDialogVisible.value = true;
 }
@@ -1026,41 +1037,12 @@ function openNewIncident() {
             </div>
 
             <div class="toolbar__actions">
-                <span
-                    class="sync"
-                    :class="{ 'sync--busy': refreshing, 'sync--error': syncFailed }"
-                    :title="`Los datos se actualizan solos cada ${SYNC_INTERVAL / 1000} segundos`"
-                    role="status"
-                    aria-live="polite"
-                >
-                    <span class="sync__dot"></span>
-                    <span class="sync__label">{{ syncLabel }}</span>
-                </span>
-
                 <button type="button" class="ios-button ios-button--primary toolbar__new" @click="openNewIncident">
                     <el-icon :size="15"><Plus /></el-icon>
                     <span class="btn-label btn-label--full">Nueva incidencia</span>
                     <span class="btn-label btn-label--short">Incidencia</span>
                 </button>
             </div>
-        </div>
-
-        <div class="legend">
-            <span class="legend__title">Guía rápida</span>
-            <span class="legend__item"><i class="legend__dot legend__dot--emerald"></i>Asistencia registrada</span>
-            <span class="legend__item">
-                <i class="legend__dot legend__dot--amber"></i>Entrada en ámbar: retardo fuera de tolerancia
-            </span>
-            <span class="legend__item"><i class="legend__dot legend__dot--violet"></i>Incidencia del día</span>
-            <span class="legend__item">
-                <i class="legend__dot legend__dot--rest"></i>Día de descanso
-            </span>
-            <span class="legend__item"><i class="legend__dot legend__dot--slate"></i>Sin registro</span>
-            <span class="legend__hint">
-                Pasa el cursor sobre la entrada en ámbar (o toca el reloj) para ver el horario, la tolerancia y
-                los minutos de retardo. Con el menú «···» de cada día puedes registrar asistencia, quitar el
-                retardo o volver a marcarlo.
-            </span>
         </div>
 
         <div v-if="employeeRows.length" class="employees">
@@ -1122,7 +1104,11 @@ function openNewIncident() {
                             <template v-if="day.incident">
                                 <span class="cell cell--band" :class="`band--${tone(day.incident)}`">
                                     <span class="band__label">{{ incidentLabel(day.incident) }}</span>
-                                    <span v-if="day.incident.reason" class="band__hint">
+                                    <span
+                                        v-if="day.incident.reason"
+                                        class="band__hint"
+                                        :title="day.incident.reason"
+                                    >
                                         {{ day.incident.reason }}
                                     </span>
                                 </span>
@@ -1419,6 +1405,7 @@ function openNewIncident() {
             :default-user-id="incidentPreset.user_id"
             :conflict-label="incidentConflict"
             :store-url="urls.incidentStore"
+            :check-url="urls.incidentCheck"
             @saved="(payload) => handleSaved(payload?.message ?? 'Incidencia guardada.')"
         />
     </div>
@@ -1956,76 +1943,6 @@ function openNewIncident() {
     gap: 8px;
 }
 
-.sync {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    border-radius: 999px;
-    background: var(--ios-success-soft);
-    font-size: 0.7rem;
-    font-weight: 600;
-    color: var(--ios-success-text);
-    white-space: nowrap;
-}
-
-.sync__dot {
-    width: 6px;
-    height: 6px;
-    flex-shrink: 0;
-    border-radius: 999px;
-    background: var(--ios-success);
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6);
-    animation: sync-pulse 2.4s ease-out infinite;
-}
-
-.sync--busy {
-    background: var(--ios-tint-soft);
-    color: var(--ios-tint-strong);
-}
-
-.sync--busy .sync__dot {
-    background: var(--ios-accent-from);
-    box-shadow: none;
-    animation: sync-blink 1s ease-in-out infinite;
-}
-
-.sync--error {
-    background: var(--ios-danger-soft);
-    color: var(--ios-danger-text-2);
-}
-
-.sync--error .sync__dot {
-    background: var(--ios-danger);
-    box-shadow: none;
-    animation: none;
-}
-
-@keyframes sync-pulse {
-    0% {
-        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
-    }
-
-    70% {
-        box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
-    }
-
-    100% {
-        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
-    }
-}
-
-@keyframes sync-blink {
-    0%,
-    100% {
-        opacity: 1;
-    }
-
-    50% {
-        opacity: 0.35;
-    }
-}
-
 .filter-btn {
     max-width: 100%;
     padding: 0.5rem 0.8rem;
@@ -2063,73 +1980,6 @@ function openNewIncident() {
     padding: 0.55rem 1rem;
     font-size: 0.8rem;
     line-height: 1.15;
-}
-
-/* Leyenda de estados */
-
-.legend {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem 0.75rem;
-    padding: 0.6rem 0.85rem;
-    border: 1px solid var(--ios-hairline);
-    border-radius: 1rem;
-    background-color: var(--ios-glass-soft);
-}
-
-.legend__title {
-    font-size: 0.64rem;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--ios-text-faint);
-}
-
-.legend__item {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: 0.72rem;
-    font-weight: 500;
-    color: var(--ios-text-muted);
-}
-
-.legend__dot {
-    width: 0.5rem;
-    height: 0.5rem;
-    flex-shrink: 0;
-    border-radius: 999px;
-}
-
-.legend__dot--emerald {
-    background-color: var(--ios-success);
-}
-
-.legend__dot--amber {
-    background-color: var(--ios-warning);
-}
-
-.legend__dot--rose {
-    background-color: var(--ios-danger);
-}
-
-.legend__dot--violet {
-    background-color: var(--ios-violet-bright);
-}
-
-.legend__dot--slate {
-    background-color: var(--ios-srf-stronger);
-}
-
-.legend__dot--rest {
-    background-color: var(--ios-success);
-}
-
-.legend__hint {
-    flex: 1 1 100%;
-    font-size: 0.7rem;
-    color: var(--ios-text-faint);
 }
 
 /* Panel de días */
@@ -2833,11 +2683,6 @@ function openNewIncident() {
         gap: 8px;
     }
 
-    .sync {
-        padding: 4px 8px;
-        font-size: 0.64rem;
-    }
-
     .toolbar__new {
         flex: 1 1 auto;
         min-width: 0;
@@ -2972,20 +2817,6 @@ function openNewIncident() {
     .pill {
         font-size: 0.64rem;
         padding: 1px 7px;
-    }
-
-    .legend {
-        gap: 0.3rem 0.6rem;
-        padding: 0.5rem 0.7rem;
-        border-radius: 0.9rem;
-    }
-
-    .legend__title {
-        display: none;
-    }
-
-    .legend__item {
-        font-size: 0.66rem;
     }
 }
 

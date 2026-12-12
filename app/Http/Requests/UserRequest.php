@@ -56,6 +56,7 @@ class UserRequest extends FormRequest
                 'integer',
                 'exists:roles,id',
             ],
+            'password' => ['nullable', 'string', 'min:8', 'max:72'],
         ];
     }
 
@@ -85,6 +86,8 @@ class UserRequest extends FormRequest
             'email.unique' => 'Ese correo ya está asignado a otro usuario.',
             'role_id.required' => 'Selecciona un rol para el usuario.',
             'role_id.exists' => 'El rol seleccionado no existe.',
+            'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
+            'password.max' => 'La contraseña no debe tener más de 72 caracteres.',
         ];
     }
 
@@ -104,6 +107,7 @@ class UserRequest extends FormRequest
             'status' => 'estatus',
             'email' => 'correo',
             'role_id' => 'rol',
+            'password' => 'contraseña',
             'photo' => 'imagen',
         ];
     }

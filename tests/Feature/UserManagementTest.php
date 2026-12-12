@@ -86,6 +86,21 @@ class UserManagementTest extends TestCase
             ->assertSee('data-vue-component="users-module"', false);
     }
 
+    public function test_user_list_can_open_filtered_by_active_status(): void
+    {
+        $this->actingAsAdministrator();
+
+        $this->get(route('users.index', ['estatus' => 'active']))
+            ->assertOk()
+            ->assertSee('data-vue-component="users-module"', false)
+            ->assertSee('&quot;initialStatus&quot;:&quot;active&quot;', false);
+
+        // Un estatus inventado se ignora en lugar de filtrar de más.
+        $this->get(route('users.index', ['estatus' => 'cualquiera']))
+            ->assertOk()
+            ->assertSee('&quot;initialStatus&quot;:&quot;&quot;', false);
+    }
+
     public function test_user_creation_page_renders_the_staff_form(): void
     {
         $this->actingAsAdministrator();
@@ -278,6 +293,60 @@ class UserManagementTest extends TestCase
         $this->assertSame($originalPassword, $user->password);
     }
 
+    public function test_user_password_can_be_changed_from_the_edit_form(): void
+    {
+        $this->actingAsAdministrator();
+
+        $user = User::factory()->create([
+            'name' => 'Luis Pérez',
+            'employee_number' => 'EMP-205',
+            'hire_date' => '2025-05-01',
+            'position' => 'Auxiliar',
+            'schedule_id' => $this->schedule->id,
+            'status' => User::STATUS_ACTIVE,
+            'has_system_access' => true,
+            'role_id' => $this->role->id,
+            'email' => 'luis@asistencia.test',
+        ]);
+
+        $originalPassword = $user->password;
+
+        $this->put(route('users.update', $user), $this->payload([
+            'employee_number' => 'EMP-205',
+            'email' => 'luis@asistencia.test',
+            'password' => 'nuevaClave123',
+        ]))->assertRedirect(route('users.show', $user));
+
+        $user->refresh();
+
+        $this->assertNotSame($originalPassword, $user->password);
+        $this->assertTrue(Hash::check('nuevaClave123', $user->password));
+    }
+
+    public function test_new_password_must_have_at_least_eight_characters(): void
+    {
+        $this->actingAsAdministrator();
+
+        $user = User::factory()->create([
+            'employee_number' => 'EMP-206',
+            'hire_date' => '2025-05-01',
+            'position' => 'Auxiliar',
+            'schedule_id' => $this->schedule->id,
+            'status' => User::STATUS_ACTIVE,
+            'has_system_access' => true,
+            'role_id' => $this->role->id,
+            'email' => 'corta@asistencia.test',
+        ]);
+
+        $this->putJson(route('users.update', $user), $this->payload([
+            'employee_number' => 'EMP-206',
+            'email' => 'corta@asistencia.test',
+            'password' => 'corta',
+        ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['password']);
+    }
+
     public function test_enabling_access_later_generates_a_temporary_password(): void
     {
         $this->actingAsAdministrator();
@@ -424,8 +493,12 @@ class UserManagementTest extends TestCase
             ->assertSee('brenda@asistencia.test')
             ->assertSee('192.168.1.20')
             ->assertSee('Volver al listado')
+            ->assertSee('Ver detalle del horario')
+            ->assertSee('Días de descanso')
             ->assertSee(route('users.show', $user), false)
-            ->assertSee(route('users.edit', $user), false);
+            ->assertSee(route('users.edit', $user), false)
+            ->assertDontSee('Seguridad de la cuenta')
+            ->assertDontSee('Horario asignado');
     }
 
     public function test_user_edit_page_mounts_the_same_ios_form(): void
@@ -453,6 +526,12 @@ class UserManagementTest extends TestCase
         $response->assertSee('value="Carla Núñez"', false);
         $response->assertSee('value="EMP-555"', false);
         $response->assertSee(route('users.update', $user), false);
+
+        // La contraseña se puede reemplazar desde la edición y el bloque
+        // "Al guardar" del panel lateral ya no se muestra.
+        $response->assertSee('name="password"', false);
+        $response->assertSee('Nueva contraseña');
+        $response->assertDontSee('Al guardar');
 
         // La fecha, el horario y el rol se montan como islas de Element Plus.
         $this->assertSame(3, substr_count($response->getContent(), 'data-vue-component="el-field"'));

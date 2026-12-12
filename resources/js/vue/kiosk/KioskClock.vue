@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
     Aim,
     ArrowLeft,
@@ -14,6 +14,7 @@ import {
 } from '@element-plus/icons-vue';
 
 import { sendJson } from '../attendance/api';
+import LocationBadge from './LocationBadge.vue';
 
 const props = defineProps({
     identifyUrl: {
@@ -50,7 +51,7 @@ const employee = ref(null);
 const record = ref({});
 const steps = ref([]);
 const actions = ref([]);
-const nextAction = ref(null);
+const nextAction = ref(null);
 
 const identifying = ref(false);
 const saving = ref(null);
@@ -88,21 +89,22 @@ const scheduleLabel = computed(() => {
 
 /**
  * Estado de la ubicación del dispositivo: nunca bloquea el registro, pero se
- * insiste hasta que el empleado acepte compartirla.
+ * insiste hasta que el empleado acepte compartirla. El texto es corto porque
+ * vive en una píldora dentro de la tarjeta, no en un bloque aparte.
  */
 const locationLabel = computed(() => {
     switch (locationStatus.value) {
         case 'asking':
-            return 'Obteniendo ubicación…';
+            return 'Ubicando…';
         case 'ready':
             return 'Ubicación lista';
         case 'blocked':
         case 'denied':
-            return 'El navegador bloqueó la ubicación';
+            return 'Ubicación bloqueada';
         case 'error':
-            return 'No se pudo obtener la ubicación';
+            return 'Sin ubicación';
         case 'unsupported':
-            return 'Este dispositivo no comparte ubicación';
+            return 'Sin GPS';
         default:
             return 'Ubicación pendiente';
     }
@@ -111,30 +113,31 @@ const locationLabel = computed(() => {
 /**
  * Los navegadores no vuelven a mostrar el diálogo de permiso cuando ya se
  * negó: si eso pasa, se explica cómo reactivarlo en el propio navegador.
+ * Solo aparece cuando hay algo que corregir, como aviso flotante arriba.
  */
 const locationHint = computed(() => {
     if (['blocked', 'denied'].includes(locationStatus.value)) {
-        return 'Toca el candado de la barra de direcciones, permite la ubicación y se activará sola.';
+        return 'Toca el candado de la barra de direcciones, permite la ubicación y se activará sola. Puedes registrar tu asistencia igual.';
     }
 
     if (locationStatus.value === 'error') {
-        return 'Puedes registrar tu asistencia sin ubicación y reintentarlo después.';
+        return 'No se pudo obtener la ubicación. Puedes registrar tu asistencia igual o tocar el indicador para reintentar.';
     }
 
     return '';
 });
 
-const locationTone = computed(() => {
-    if (locationStatus.value === 'ready') {
-        return 'ok';
-    }
-
-    return ['blocked', 'denied', 'error'].includes(locationStatus.value) ? 'alert' : 'idle';
-});
-
 const canRetryLocation = computed(() =>
     ['blocked', 'denied', 'error', 'idle'].includes(locationStatus.value),
 );
+
+/** El aviso de ubicación se puede cerrar y reaparece si el estado cambia. */
+const hintDismissed = ref(false);
+const showLocationHint = computed(() => Boolean(locationHint.value) && !hintDismissed.value);
+
+watch(locationStatus, () => {
+    hintDismissed.value = false;
+});
 
 /** El teclado numérico solo envía cuando hay dígitos y no hay una consulta en curso. */
 const canSubmitCode = computed(
@@ -187,7 +190,7 @@ function applyState(data) {
     record.value = data?.record ?? {};
     steps.value = data?.steps ?? [];
     actions.value = data?.actions ?? [];
-    nextAction.value = data?.next_action ?? null;
+    nextAction.value = data?.next_action ?? null;
 }
 
 /**
@@ -361,7 +364,7 @@ function reset() {
     record.value = {};
     steps.value = [];
     actions.value = [];
-    nextAction.value = null;
+    nextAction.value = null;
     error.value = null;
     successMessage.value = '';
     locationSaved.value = false;
@@ -388,10 +391,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="flex h-full flex-col">
-        <!-- Aviso flotante: no empuja el teclado ni los botones. -->
-        <div v-if="error" class="pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center px-4">
+    <div class="flex h-full min-h-0 w-full flex-col">
+        <!-- Avisos flotantes: no empujan el teclado ni los botones. -->
+        <div class="pointer-events-none fixed inset-x-0 top-3 z-50 flex flex-col items-center gap-2 px-4">
             <div
+                v-if="error"
                 class="pointer-events-auto flex max-w-[min(94vw,34rem)] items-start gap-3 rounded-2xl border border-rose-400/40 bg-rose-950/90 px-4 py-3 text-sm font-medium text-rose-100 shadow-2xl shadow-rose-950/40 backdrop-blur-md"
                 role="alert"
                 aria-live="polite"
@@ -407,32 +411,58 @@ onBeforeUnmount(() => {
                     Cerrar
                 </button>
             </div>
+
+            <div
+                v-if="showLocationHint"
+                class="pointer-events-auto flex max-w-[min(94vw,34rem)] items-start gap-2.5 rounded-2xl border border-amber-300/40 bg-amber-950/90 px-4 py-2.5 text-xs font-medium text-amber-50 shadow-2xl shadow-amber-950/40 backdrop-blur-md sm:text-sm"
+                role="status"
+                aria-live="polite"
+            >
+                <el-icon :size="15" class="mt-0.5 shrink-0"><Aim /></el-icon>
+                <p class="min-w-0">{{ locationHint }}</p>
+
+                <button
+                    type="button"
+                    class="ml-auto shrink-0 rounded-lg px-2 py-0.5 text-xs font-semibold text-amber-200/80 transition hover:bg-amber-500/20 hover:text-white"
+                    @click="hintDismissed = true"
+                >
+                    Cerrar
+                </button>
+            </div>
         </div>
 
         <!-- Paso 1: número de empleado. -->
         <section
             v-if="phase === 'identify'"
-            class="mx-auto flex w-full max-w-lg flex-col gap-6 rounded-[28px] border border-white/10 bg-white/[0.055] p-5 shadow-[0_40px_80px_-60px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-7"
+            class="mx-auto my-auto flex max-h-full w-full max-w-lg flex-col gap-3 overflow-y-auto rounded-[28px] border border-white/10 bg-white/[0.055] p-4 shadow-[0_40px_80px_-60px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:gap-4 sm:p-6"
         >
-            <header class="text-center">
-                <p class="text-[0.65rem] font-semibold tracking-[0.28em] text-indigo-300/80 uppercase">
-                    Bienvenido
+            <div class="flex shrink-0 items-center justify-between gap-3">
+                <p
+                    v-if="todayLabel"
+                    class="hidden truncate text-[0.6rem] font-semibold tracking-[0.18em] text-slate-500 uppercase sm:block"
+                >
+                    {{ todayLabel }}
                 </p>
-                <h1 class="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-[1.75rem]">
+
+                <LocationBadge
+                    :status="locationStatus"
+                    :label="locationLabel"
+                    :can-retry="canRetryLocation"
+                    @retry="requestLocation"
+                />
+            </div>
+
+            <header class="shrink-0 text-center">
+                <h1 class="text-xl font-semibold tracking-tight text-white sm:text-2xl">
                     Registra tu asistencia
                 </h1>
-                <p class="mt-1.5 text-sm text-slate-400">
+                <p class="mt-1 text-xs text-slate-400 sm:text-sm">
                     Escribe tu número de empleado con el teclado de la pantalla.
-                </p>
-                <p v-if="todayLabel" class="mt-2 text-xs font-medium tracking-wide text-slate-500 uppercase">
-                    {{ todayLabel }}
                 </p>
             </header>
 
-            <div class="space-y-2">
-                <label for="kiosk-code" class="block text-xs font-semibold tracking-wide text-slate-400 uppercase">
-                    Número de empleado
-                </label>
+            <div class="shrink-0">
+                <label for="kiosk-code" class="sr-only">Número de empleado</label>
 
                 <input
                     id="kiosk-code"
@@ -445,17 +475,17 @@ onBeforeUnmount(() => {
                     spellcheck="false"
                     :maxlength="MAX_CODE_LENGTH"
                     placeholder="0000"
-                    class="w-full rounded-2xl border border-white/10 bg-slate-950/60 px-4 py-4 text-center text-3xl font-bold tracking-[0.35em] text-white tabular-nums transition outline-none placeholder:text-slate-600 focus:border-indigo-400/70 focus:ring-2 focus:ring-indigo-400/35 sm:text-[2.1rem]"
+                    class="w-full rounded-2xl border border-white/10 bg-slate-950/60 px-4 py-2.5 text-center text-2xl font-bold tracking-[0.35em] text-white tabular-nums transition outline-none placeholder:text-slate-600 focus:border-indigo-400/70 focus:ring-2 focus:ring-indigo-400/35 sm:text-[2rem]"
                     @keyup.enter="submitCode"
                 >
             </div>
 
-            <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
+            <div class="grid shrink-0 auto-rows-[clamp(3.25rem,9vh,5rem)] grid-cols-3 gap-2 sm:gap-3">
                 <button
                     v-for="digit in DIGITS"
                     :key="digit"
                     type="button"
-                    class="flex h-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] text-2xl font-semibold text-white tabular-nums transition hover:bg-white/[0.12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 active:scale-[0.97] sm:h-[4.5rem] sm:text-[1.75rem]"
+                    class="flex h-full items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] text-xl font-semibold text-white tabular-nums transition hover:bg-white/[0.12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 active:scale-[0.97] sm:text-2xl"
                     @click="pressKey(digit)"
                 >
                     {{ digit }}
@@ -463,7 +493,7 @@ onBeforeUnmount(() => {
 
                 <button
                     type="button"
-                    class="flex h-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-slate-300 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 active:scale-[0.97] sm:h-[4.5rem]"
+                    class="flex h-full items-center justify-center rounded-2xl border border-white/10 bg-white/[0.03] text-slate-300 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 active:scale-[0.97]"
                     aria-label="Borrar último dígito"
                     @click="removeKey"
                 >
@@ -472,7 +502,7 @@ onBeforeUnmount(() => {
 
                 <button
                     type="button"
-                    class="col-span-2 flex h-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] text-2xl font-semibold text-white tabular-nums transition hover:bg-white/[0.12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 active:scale-[0.97] sm:h-[4.5rem] sm:text-[1.75rem]"
+                    class="col-span-2 flex h-full items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06] text-xl font-semibold text-white tabular-nums transition hover:bg-white/[0.12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 active:scale-[0.97] sm:text-2xl"
                     @click="pressKey('0')"
                 >
                     0
@@ -481,7 +511,7 @@ onBeforeUnmount(() => {
 
             <button
                 type="button"
-                class="flex min-h-[3.75rem] w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-violet-600 px-5 text-base font-semibold text-white shadow-lg shadow-indigo-950/60 ring-1 ring-inset ring-white/20 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
+                class="flex min-h-[clamp(3.25rem,7vh,3.75rem)] w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-violet-600 px-5 text-base font-semibold text-white shadow-lg shadow-indigo-950/60 ring-1 ring-inset ring-white/20 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45"
                 :disabled="!canSubmitCode"
                 @click="submitCode"
             >
@@ -494,19 +524,31 @@ onBeforeUnmount(() => {
                     <el-icon :size="18"><ArrowRight /></el-icon>
                 </template>
             </button>
-
-            <p class="text-center text-xs leading-relaxed text-slate-500">
-                Tu código aparece en tu credencial. Si no lo recuerdas, pídelo en Recursos Humanos.
-            </p>
         </section>
 
         <!-- Paso 2: qué registrar hoy. -->
         <section
             v-else-if="phase === 'confirm'"
-            class="mx-auto flex w-full max-w-xl flex-col gap-5 rounded-[28px] border border-white/10 bg-white/[0.055] p-5 shadow-[0_40px_80px_-60px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-7"
+            class="mx-auto my-auto flex max-h-full w-full max-w-xl flex-col gap-3 overflow-y-auto rounded-[28px] border border-white/10 bg-white/[0.055] p-4 shadow-[0_40px_80px_-60px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:gap-4 sm:p-6"
         >
-            <header class="flex items-center gap-3.5">
-                <span class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-400/90 via-indigo-500 to-violet-600 text-lg font-bold text-white ring-1 ring-inset ring-white/20">
+            <div class="flex shrink-0 items-center justify-between gap-3">
+                <p
+                    v-if="todayLabel"
+                    class="hidden truncate text-[0.6rem] font-semibold tracking-[0.18em] text-slate-500 uppercase sm:block"
+                >
+                    {{ todayLabel }}
+                </p>
+
+                <LocationBadge
+                    :status="locationStatus"
+                    :label="locationLabel"
+                    :can-retry="canRetryLocation"
+                    @retry="requestLocation"
+                />
+            </div>
+
+            <header class="flex shrink-0 items-center gap-3">
+                <span class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-400/90 via-indigo-500 to-violet-600 text-base font-bold text-white ring-1 ring-inset ring-white/20">
                     <img
                         v-if="employee?.photo_url"
                         :src="employee.photo_url"
@@ -517,10 +559,10 @@ onBeforeUnmount(() => {
                 </span>
 
                 <div class="min-w-0">
-                    <p class="text-[0.65rem] font-semibold tracking-[0.24em] text-indigo-300/80 uppercase">
+                    <p class="text-[0.6rem] font-semibold tracking-[0.24em] text-indigo-300/80 uppercase">
                         Código {{ employeeNumber }}
                     </p>
-                    <h2 class="truncate text-xl font-semibold tracking-tight text-white">
+                    <h2 class="truncate text-lg font-semibold tracking-tight text-white sm:text-xl">
                         {{ employeeName }}
                     </h2>
                     <p class="truncate text-xs text-slate-400">
@@ -529,21 +571,21 @@ onBeforeUnmount(() => {
                 </div>
             </header>
 
-            <ol class="flex flex-col gap-1.5 rounded-2xl border border-white/10 bg-slate-950/40 p-1.5">
+            <ol class="flex shrink-0 flex-col gap-1 rounded-2xl border border-white/10 bg-slate-950/40 p-1.5">
                 <li
                     v-for="step in steps"
                     :key="step.key"
-                    class="flex items-center gap-3 rounded-xl px-3 py-2.5"
+                    class="flex items-center gap-3 rounded-xl px-3 py-1.5"
                     :class="{
                         'bg-emerald-500/10': step.time,
                         'bg-indigo-500/15 ring-1 ring-inset ring-indigo-400/30': !step.time && step.key === nextAction,
                     }"
                 >
                     <span
-                        class="flex size-8 shrink-0 items-center justify-center rounded-lg"
+                        class="flex size-7 shrink-0 items-center justify-center rounded-lg"
                         :class="step.time ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/5 text-slate-500'"
                     >
-                        <el-icon :size="15">
+                        <el-icon :size="14">
                             <CircleCheck v-if="step.time" />
                             <component :is="stepIcon(step.key)" v-else />
                         </el-icon>
@@ -565,12 +607,12 @@ onBeforeUnmount(() => {
                 </li>
             </ol>
 
-            <div v-if="actions.length" class="flex flex-col gap-2.5">
+            <div v-if="actions.length" class="flex shrink-0 flex-col gap-2">
                 <button
                     v-for="(action, index) in actions"
                     :key="action.value"
                     type="button"
-                    class="flex min-h-[5rem] items-center gap-3.5 rounded-2xl border px-4 py-3.5 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+                    class="flex min-h-[clamp(3.25rem,7.5vh,4.5rem)] items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
                     :class="
                         index === 0
                             ? 'border-indigo-400/40 bg-gradient-to-br from-indigo-500/95 via-indigo-600 to-violet-600 text-white shadow-xl shadow-indigo-950/50 hover:brightness-110'
@@ -580,21 +622,21 @@ onBeforeUnmount(() => {
                     @click="register(action.value)"
                 >
                     <span
-                        class="flex size-11 shrink-0 items-center justify-center rounded-xl"
+                        class="flex size-10 shrink-0 items-center justify-center rounded-xl"
                         :class="index === 0 ? 'bg-white/20 text-white' : 'bg-white/5 text-slate-300'"
                     >
-                        <el-icon :size="20">
+                        <el-icon :size="18">
                             <Loading v-if="saving === action.value" class="is-loading" />
                             <component :is="stepIcon(action.value)" v-else />
                         </el-icon>
                     </span>
 
                     <span class="min-w-0 flex-1">
-                        <span class="block text-base font-semibold tracking-tight">
+                        <span class="block text-[0.95rem] leading-tight font-semibold tracking-tight sm:text-base">
                             {{ action.label }}
                         </span>
                         <span
-                            class="block text-xs"
+                            class="block text-xs leading-tight"
                             :class="index === 0 ? 'text-indigo-100/90' : 'text-slate-400'"
                         >
                             {{ action.description }}
@@ -615,7 +657,7 @@ onBeforeUnmount(() => {
                     </p>
                 </div>
             </div>
-            <div class="flex justify-center border-t border-white/10 pt-3">
+            <div class="flex shrink-0 justify-center border-t border-white/10 pt-2.5">
                 <button
                     type="button"
                     class="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
@@ -630,14 +672,30 @@ onBeforeUnmount(() => {
         <!-- Paso 3: confirmación. -->
         <section
             v-else
-            class="mx-auto flex w-full max-w-xl flex-col items-center gap-5 rounded-[28px] border border-emerald-400/25 bg-emerald-500/[0.08] p-6 text-center shadow-[0_40px_80px_-60px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:p-8"
+            class="mx-auto my-auto flex max-h-full w-full max-w-xl flex-col items-center gap-3 overflow-y-auto rounded-[28px] border border-emerald-400/25 bg-emerald-500/[0.08] p-5 text-center shadow-[0_40px_80px_-60px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:gap-4 sm:p-6"
         >
-            <span class="flex size-16 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300 ring-1 ring-inset ring-emerald-400/40">
-                <el-icon :size="34"><CircleCheck /></el-icon>
+            <div class="flex w-full shrink-0 items-center justify-between gap-3">
+                <p
+                    v-if="todayLabel"
+                    class="hidden truncate text-[0.6rem] font-semibold tracking-[0.18em] text-emerald-200/70 uppercase sm:block"
+                >
+                    {{ todayLabel }}
+                </p>
+
+                <LocationBadge
+                    :status="locationStatus"
+                    :label="locationLabel"
+                    :can-retry="canRetryLocation"
+                    @retry="requestLocation"
+                />
+            </div>
+
+            <span class="flex size-14 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300 ring-1 ring-inset ring-emerald-400/40">
+                <el-icon :size="30"><CircleCheck /></el-icon>
             </span>
 
-            <div class="space-y-1.5">
-                <h2 class="text-2xl font-semibold tracking-tight text-white">{{ employeeName }}</h2>
+            <div class="shrink-0 space-y-1">
+                <h2 class="text-xl font-semibold tracking-tight text-white sm:text-2xl">{{ employeeName }}</h2>
                 <p class="text-sm font-medium text-emerald-200" aria-live="polite">{{ successMessage }}</p>
                 <p class="text-xs text-slate-400">
                     {{ locationSaved ? 'Registro guardado con tu ubicación.' : 'Registro guardado sin ubicación.' }}
@@ -688,45 +746,6 @@ onBeforeUnmount(() => {
 
             <p v-if="alreadyRegistered" class="sr-only">Registro completado.</p>
         </section>
-
-        <!--
-            Estado de la ubicación fuera del flujo: al obtenerla o perderla el
-            teclado y los botones se quedan exactamente en su lugar.
-        -->
-        <div class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-4">
-            <div
-                class="pointer-events-auto flex max-w-[min(94vw,34rem)] flex-col items-center gap-1.5 rounded-2xl border bg-gradient-to-b from-white/15 via-white/5 to-transparent px-4 py-2.5 text-center shadow-2xl shadow-slate-950/60 ring-1 ring-inset backdrop-blur-xl backdrop-saturate-150"
-                :class="{
-                    'border-emerald-300/45 bg-emerald-500/35 text-emerald-50 ring-white/25': locationTone === 'ok',
-                    'border-rose-300/45 bg-rose-600/40 text-rose-50 ring-white/25': locationTone === 'alert',
-                    'border-white/30 bg-slate-800/60 text-slate-100 ring-white/15': locationTone === 'idle',
-                }"
-                aria-live="polite"
-            >
-                <div class="flex items-center gap-2 text-xs font-semibold sm:text-sm">
-                    <el-icon :size="14" :class="{ 'is-loading': locationStatus === 'asking' }">
-                        <Loading v-if="locationStatus === 'asking'" />
-                        <CircleCheck v-else-if="locationStatus === 'ready'" />
-                        <Aim v-else />
-                    </el-icon>
-
-                    <span>{{ locationLabel }}</span>
-
-                    <button
-                        v-if="canRetryLocation"
-                        type="button"
-                        class="ml-1 inline-flex min-h-8 items-center rounded-full border border-white/40 bg-white/20 px-3 text-[0.7rem] font-bold tracking-wide uppercase transition hover:bg-white/30"
-                        @click="requestLocation"
-                    >
-                        Reintentar
-                    </button>
-                </div>
-
-                <p v-if="locationHint" class="max-w-[24rem] text-xs leading-relaxed font-medium sm:text-sm">
-                    {{ locationHint }}
-                </p>
-            </div>
-        </div>
     </div>
 </template>
 

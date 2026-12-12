@@ -7,17 +7,25 @@ use App\Models\Holiday;
 use App\Models\Incident;
 use App\Models\PayrollPeriod;
 use App\Models\PayrollSetting;
-use App\Models\Role;
-use App\Models\Schedule;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 class DashboardController extends Controller
 {
     /**
+     * Days covered by the absence trend (the island slices the last 7, 14 or 30).
+     */
+    protected const TREND_DAYS = 30;
+
+    /**
      * Show the administrative dashboard.
+     *
+     * El panel es deliberadamente corto: saludo, tres accesos directos a los
+     * módulos que se usan a diario y la tendencia de faltas de los últimos días.
+     * Los detalles viven en cada módulo.
      */
     public function __invoke(Request $request): View
     {
@@ -26,64 +34,30 @@ class DashboardController extends Controller
 
         $settings = PayrollSetting::current();
         $period = PayrollPeriod::forDate($settings, $today);
-
-        $periodIncidents = Incident::query()
-            ->where('type', '!=', Incident::TYPE_RETARDO)
-            ->whereBetween('occurred_on', [$period->start->toDateString(), $period->end->toDateString()])
-            ->get();
+        $activeUsers = User::query()->where('status', User::STATUS_ACTIVE)->count();
 
         $todayAttendance = AttendanceRecord::query()
             ->whereDate('date', $today->toDateString())
             ->get();
 
-        $upcomingHolidays = Holiday::query()
+        $nextHoliday = Holiday::query()
             ->whereDate('date', '>=', $today->toDateString())
             ->orderBy('date')
-            ->take(3)
-            ->get();
-
-        // Lateness is derived from the attendance check-in, the schedule and the tolerance.
-        // A retardo removed by hand (late_waived) no longer counts.
-        $lateRecords = AttendanceRecord::query()
-            ->with('user.schedule.days')
-            ->whereBetween('date', [$period->start->toDateString(), $period->end->toDateString()])
-            ->get()
-            ->filter(fn (AttendanceRecord $record): bool => $record->lateExceedsFor(
-                $record->user->scheduleDayFor($record->date),
-                $settings->toleranceMinutes(),
-            ));
-
-        $retardoMinutes = (int) $lateRecords->sum(fn (AttendanceRecord $record): int => $this->lateMinutes($record));
+            ->first();
 
         return view('dashboard', [
             'user' => $user,
             'todayLabel' => ucfirst($today->locale('es')->isoFormat('dddd D [de] MMMM [de] YYYY')),
-            'lastLoginLabel' => $user->last_login_at?->format('d/m/Y H:i'),
             'period' => [
                 'label' => $period->label(),
                 'frequency' => $settings->frequencyLabel(),
+                'start' => $period->start->toDateString(),
+                'end' => $period->end->toDateString(),
             ],
             'stats' => [
                 'users' => User::query()->count(),
-                'activeUsers' => User::query()->where('status', User::STATUS_ACTIVE)->count(),
+                'activeUsers' => $activeUsers,
                 'withAccess' => User::query()->where('has_system_access', true)->count(),
-                'roles' => Role::query()->count(),
-                'schedules' => Schedule::query()->count(),
-            ],
-            'incidentSummary' => [
-                'total' => $periodIncidents->count(),
-                'retardos' => $lateRecords->count(),
-                'retardoMinutes' => $retardoMinutes,
-                'retardoMinutesLabel' => $this->durationLabel($retardoMinutes),
-                'faltas' => $periodIncidents->where('type', Incident::TYPE_FALTA)->count(),
-                'permisos' => $periodIncidents->whereIn('type', [
-                    Incident::TYPE_PERMISO_CON_GOCE,
-                    Incident::TYPE_PERMISO_SIN_GOCE,
-                    Incident::TYPE_VACACIONES,
-                    Incident::TYPE_INCAPACIDAD_LABORAL,
-                    Incident::TYPE_INCAPACIDAD_GENERAL,
-                ])->count(),
-                'pendientes' => $periodIncidents->where('status', Incident::STATUS_PENDING)->count(),
             ],
             'attendanceToday' => [
                 'total' => $todayAttendance->count(),
@@ -91,56 +65,77 @@ class DashboardController extends Controller
                 'late' => $todayAttendance->where('status', AttendanceRecord::STATUS_LATE)->count(),
                 'absent' => $todayAttendance->where('status', AttendanceRecord::STATUS_ABSENT)->count(),
             ],
-            'upcomingHolidays' => $upcomingHolidays
-                ->map(function (Holiday $holiday) use ($today): array {
-                    $time = CarbonImmutable::instance($holiday->date)->startOfDay();
-                    $daysUntil = (int) $today->diffInDays($time);
-
-                    return [
-                        'name' => $holiday->name,
-                        'day' => $time->format('d'),
-                        'month' => str_replace('.', '', $time->locale('es')->isoFormat('MMM')),
-                        'weekday' => ucfirst($time->locale('es')->isoFormat('dddd')),
-                        'date_label' => $time->format('d/m/Y'),
-                        'when_label' => match (true) {
-                            $daysUntil === 0 => 'Hoy',
-                            $daysUntil === 1 => 'Mañana',
-                            default => "En {$daysUntil} días",
-                        },
-                    ];
-                })
-                ->values()
-                ->all(),
+            'nextHoliday' => $nextHoliday ? $this->presentHoliday($nextHoliday, $today) : null,
+            'absenceTrend' => $this->absenceTrend($today, $activeUsers),
         ]);
     }
 
     /**
-     * Format a duration in minutes, e.g. "1 h 25 min".
+     * Absences ("faltas") of the last {@see self::TREND_DAYS} days, split by follow-up status.
+     *
+     * Un día sin registros también aparece con ceros: la gráfica necesita la serie completa
+     * para dibujar la línea de la tendencia sin huecos.
+     *
+     * @return array{days: array<int, array<string, mixed>>, active_users: int, range: int}
      */
-    /**
-     * Minutes late of an attendance record against the employee schedule.
-     */
-    protected function lateMinutes(AttendanceRecord $record): int
+    protected function absenceTrend(CarbonImmutable $today, int $activeUsers): array
     {
-        return (int) ($record->lateMinutesFor($record->user->scheduleDayFor($record->date)) ?? 0);
+        $start = $today->subDays(self::TREND_DAYS - 1);
+
+        $absences = Incident::query()
+            ->where('type', Incident::TYPE_FALTA)
+            ->whereBetween('occurred_on', [$start->toDateString(), $today->toDateString()])
+            ->get(['occurred_on', 'status'])
+            ->groupBy(fn (Incident $incident): string => $incident->occurred_on->toDateString());
+
+        $days = [];
+
+        for ($date = $start; $date->lessThanOrEqualTo($today); $date = $date->addDays(1)) {
+            /** @var Collection<int, Incident> $dayAbsences */
+            $dayAbsences = $absences->get($date->toDateString(), Collection::make());
+
+            $justified = $dayAbsences->where('status', Incident::STATUS_JUSTIFIED)->count();
+            $unjustified = $dayAbsences->where('status', Incident::STATUS_REJECTED)->count();
+            $pending = $dayAbsences->where('status', Incident::STATUS_PENDING)->count();
+
+            $days[] = [
+                'date' => $date->toDateString(),
+                'label' => $date->locale('es')->isoFormat('ddd D'),
+                'title' => ucfirst($date->locale('es')->isoFormat('dddd D [de] MMMM')),
+                'is_weekend' => $date->isWeekend(),
+                'justified' => $justified,
+                'unjustified' => $unjustified,
+                'pending' => $pending,
+                'total' => $justified + $unjustified + $pending,
+            ];
+        }
+
+        return [
+            'days' => $days,
+            'active_users' => $activeUsers,
+            'range' => self::TREND_DAYS,
+        ];
     }
 
     /**
-     * Human readable duration used by the dashboard cards.
+     * Datos del próximo día festivo para la tarjeta del panel.
      */
-    protected function durationLabel(int $minutes): string
+    protected function presentHoliday(Holiday $holiday, CarbonImmutable $today): array
     {
-        if ($minutes <= 0) {
-            return '0 min';
-        }
+        $time = CarbonImmutable::instance($holiday->date)->startOfDay();
+        $daysUntil = (int) $today->diffInDays($time);
 
-        $hours = intdiv($minutes, 60);
-        $rest = $minutes % 60;
-
-        if ($hours === 0) {
-            return $rest.' min';
-        }
-
-        return $rest === 0 ? $hours.' h' : $hours.' h '.$rest.' min';
+        return [
+            'name' => $holiday->name,
+            'day' => $time->format('d'),
+            'month' => str_replace('.', '', $time->locale('es')->isoFormat('MMM')),
+            'weekday' => ucfirst($time->locale('es')->isoFormat('dddd')),
+            'date_label' => $time->format('d/m/Y'),
+            'when_label' => match (true) {
+                $daysUntil === 0 => 'Hoy',
+                $daysUntil === 1 => 'Mañana',
+                default => "En {$daysUntil} días",
+            },
+        ];
     }
 }

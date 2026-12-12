@@ -6,17 +6,13 @@ import {
     ArrowUp,
     CaretBottom,
     CaretTop,
-    CircleCheck,
-    Clock,
     Delete,
     EditPen,
     Filter,
-    Key,
     MoreFilled,
     Plus,
     Search,
     Sort,
-    UserFilled,
     View,
 } from '@element-plus/icons-vue';
 
@@ -31,11 +27,19 @@ const props = defineProps({
         type: String,
         default: '',
     },
+    /**
+     * Estatus con el que arranca el listado. Permite llegar desde el panel con
+     * un enlace del tipo /usuarios?estatus=active.
+     */
+    initialStatus: {
+        type: String,
+        default: '',
+    },
 });
 
 const rows = ref([...props.users]);
 const search = ref('');
-const statusFilter = ref('');
+const statusFilter = ref(props.initialStatus || '');
 const roleFilter = ref('');
 const page = ref(1);
 const pageSize = ref(10);
@@ -210,43 +214,7 @@ watch(
     },
 );
 
-const stats = computed(() => [
-    {
-        key: 'total',
-        label: 'Usuarios registrados',
-        shortLabel: 'Usuarios',
-        value: rows.value.length,
-        icon: UserFilled,
-        tone: 'indigo',
-    },
-    {
-        key: 'active',
-        label: 'Activos',
-        shortLabel: 'Activos',
-        value: rows.value.filter((user) => user.status === 'active').length,
-        icon: CircleCheck,
-        tone: 'emerald',
-    },
-    {
-        key: 'access',
-        label: 'Con acceso al sistema',
-        shortLabel: 'Con acceso',
-        value: rows.value.filter((user) => user.has_system_access).length,
-        icon: Key,
-        tone: 'amber',
-    },
-    {
-        key: 'schedule',
-        label: 'Sin horario asignado',
-        shortLabel: 'Sin horario',
-        value: rows.value.filter((user) => !user.schedule_id).length,
-        icon: Clock,
-        tone: 'violet',
-    },
-]);
-
-const statsOpen = ref(false);
-const filtersOpen = ref(false);
+const filtersOpen = ref(Boolean(props.initialStatus));
 
 const activeFiltersCount = computed(() => (statusFilter.value ? 1 : 0) + (roleFilter.value ? 1 : 0));
 
@@ -329,39 +297,6 @@ async function confirmDelete(user) {
 
 <template>
     <div class="users-module">
-        <button
-            type="button"
-            class="stats-summary"
-            :aria-expanded="statsOpen"
-            @click="statsOpen = !statsOpen"
-        >
-            <span class="stats-summary__chips">
-                <span v-for="stat in stats" :key="stat.key" class="stats-summary__chip">
-                    <strong>{{ stat.value }}</strong>
-                    {{ stat.shortLabel }}
-                </span>
-            </span>
-            <span class="stats-summary__toggle">
-                <span class="stats-summary__toggle-text">{{ statsOpen ? 'Ocultar' : 'Resumen' }}</span>
-                <el-icon :size="11">
-                    <ArrowUp v-if="statsOpen" />
-                    <ArrowDown v-else />
-                </el-icon>
-            </span>
-        </button>
-
-        <div class="stats-grid" :class="{ 'is-open': statsOpen }">
-            <div v-for="stat in stats" :key="stat.key" class="stat-card" :class="`stat-card--${stat.tone}`">
-                <span class="stat-card__icon">
-                    <el-icon :size="20"><component :is="stat.icon" /></el-icon>
-                </span>
-                <div class="stat-card__body">
-                    <p class="stat-card__value">{{ stat.value }}</p>
-                    <p class="stat-card__label">{{ stat.label }}</p>
-                </div>
-            </div>
-        </div>
-
         <section class="panel">
             <div class="toolbar">
                 <el-input
@@ -596,123 +531,6 @@ async function confirmDelete(user) {
     display: flex;
     flex-direction: column;
     gap: 16px;
-}
-
-/* Métricas */
-.stats-summary {
-    display: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--ios-line);
-    border-radius: 14px;
-    background: var(--ios-srf-solid);
-    box-shadow: 0 16px 32px -32px rgba(15, 23, 42, 0.5);
-    cursor: pointer;
-    text-align: left;
-}
-
-.stats-summary__chips {
-    display: flex;
-    flex: 1 1 auto;
-    flex-wrap: wrap;
-    gap: 4px 5px;
-    min-width: 0;
-}
-
-.stats-summary__chip {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 4px;
-    padding: 3px 8px;
-    border-radius: 999px;
-    background: var(--ios-srf-soft);
-    font-size: 0.68rem;
-    font-weight: 600;
-    color: var(--ios-text-3);
-    white-space: nowrap;
-}
-
-.stats-summary__chip strong {
-    font-size: 0.82rem;
-    color: var(--ios-text);
-}
-
-.stats-summary__toggle {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 3px;
-    font-size: 0.66rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--ios-tint-fg);
-    white-space: nowrap;
-}
-
-.stats-grid {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-}
-
-.stat-card {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 16px 18px;
-    border: 1px solid var(--ios-card-line);
-    border-radius: 1.25rem;
-    background: var(--ios-glass);
-    box-shadow: 0 24px 46px -38px rgba(15, 23, 42, 0.5);
-    backdrop-filter: blur(16px);
-}
-
-.stat-card__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 42px;
-    height: 42px;
-    border-radius: 13px;
-    flex-shrink: 0;
-}
-
-.stat-card--indigo .stat-card__icon {
-    background: var(--ios-tint-soft);
-    color: var(--ios-tint-fg);
-}
-
-.stat-card--emerald .stat-card__icon {
-    background: var(--ios-success-soft);
-    color: var(--ios-success-text-2);
-}
-
-.stat-card--amber .stat-card__icon {
-    background: var(--ios-warning-soft);
-    color: var(--ios-warning-text-3);
-}
-
-.stat-card--violet .stat-card__icon {
-    background: var(--ios-violet-soft);
-    color: var(--ios-violet);
-}
-
-.stat-card__value {
-    margin: 0;
-    font-size: 1.45rem;
-    font-weight: 650;
-    line-height: 1.2;
-    color: var(--ios-text);
-}
-
-.stat-card__label {
-    margin: 0;
-    font-size: 0.76rem;
-    color: var(--ios-text-muted);
 }
 
 /* Panel y filtros */
@@ -1169,45 +987,6 @@ async function confirmDelete(user) {
 }
 
 @media (max-width: 820px) {
-    .stats-summary {
-        display: flex;
-    }
-
-    .stats-grid {
-        display: none;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-    }
-
-    .stats-grid.is-open {
-        display: grid;
-    }
-
-    .stat-card {
-        gap: 10px;
-        padding: 12px;
-        border-radius: 14px;
-    }
-
-    .stat-card__icon {
-        width: 32px;
-        height: 32px;
-        border-radius: 10px;
-    }
-
-    .stat-card__icon :deep(.el-icon) {
-        font-size: 16px;
-    }
-
-    .stat-card__value {
-        font-size: 1.15rem;
-    }
-
-    .stat-card__label {
-        font-size: 0.68rem;
-        line-height: 1.25;
-    }
-
     .employee-row {
         grid-template-columns: minmax(0, 1fr) auto;
         gap: 12px;
@@ -1361,23 +1140,6 @@ async function confirmDelete(user) {
     }
 }
 @media (max-width: 420px) {
-    .stats-summary {
-        padding: 9px 10px;
-    }
-
-    .stats-summary__toggle-text {
-        display: none;
-    }
-
-    .stats-summary__chip {
-        font-size: 0.62rem;
-        padding: 2px 7px;
-    }
-
-    .stats-summary__chip strong {
-        font-size: 0.75rem;
-    }
-
     .sort-bar__direction-label {
         display: none;
     }

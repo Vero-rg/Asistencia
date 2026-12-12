@@ -196,6 +196,7 @@ async function submit() {
         }
 
         emit('saved', response.data);
+        visible.value = false;
     } catch (error) {
         ElMessage.error('No se pudo conectar con el servidor.');
     } finally {
