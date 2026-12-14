@@ -29,7 +29,8 @@ class AttendanceClockController extends Controller
     public function store(AttendanceClockRequest $request, SyncIncidentDay $syncDay): JsonResponse
     {
         $user = $request->user();
-        $result = $this->registerEvent($user, $request->string('event')->toString(), $syncDay);
+        $location = $this->locationFromRequest($request->validated());
+        $result = $this->registerEvent($user, $request->string('event')->toString(), $syncDay, $location);
 
         if (isset($result['error'])) {
             return response()->json(['message' => $result['error']], 422);
@@ -46,6 +47,7 @@ class AttendanceClockController extends Controller
 
         return response()->json([
             'message' => $message,
+            'location_saved' => $location !== null,
             'removed_incidents' => $result['removed_incidents'],
             ...$this->state($user),
         ]);

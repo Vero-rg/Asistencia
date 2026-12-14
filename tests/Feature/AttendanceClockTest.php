@@ -166,6 +166,56 @@ class AttendanceClockTest extends TestCase
         $this->getJson(route('attendance.clock.show'))->assertUnauthorized();
         $this->postJson(route('attendance.clock.store'), ['event' => 'check_in'])->assertUnauthorized();
     }
+
+    public function test_the_clock_stores_the_location_sent_with_the_punch(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-04 08:05:00'));
+
+        $this->actingAs($this->employee)
+            ->postJson(route('attendance.clock.store'), [
+                'event' => 'check_in',
+                'location' => [
+                    'lat' => 19.4326081,
+                    'lng' => -99.1332092,
+                    'accuracy' => 12.4,
+                ],
+            ])->assertOk()
+            ->assertJsonPath('location_saved', true);
+
+        $record = AttendanceRecord::firstOrFail();
+        $location = $record->locationFor('check_in');
+
+        $this->assertNotNull($location);
+        $this->assertSame(19.4326081, $location['lat']);
+        $this->assertSame(-99.1332092, $location['lng']);
+        $this->assertSame(12, $location['accuracy']);
+        $this->assertFalse($record->isManualPunch('check_in'));
+    }
+
+    public function test_the_clock_marks_the_punch_without_location_when_none_is_sent(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-04 08:05:00'));
+
+        $this->actingAs($this->employee)
+            ->postJson(route('attendance.clock.store'), ['event' => 'check_in'])
+            ->assertOk()
+            ->assertJsonPath('location_saved', false);
+
+        $this->assertNull(AttendanceRecord::firstOrFail()->locationFor('check_in'));
+    }
+
+    public function test_the_clock_rejects_an_invalid_location(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-04 08:05:00'));
+
+        $this->actingAs($this->employee)
+            ->postJson(route('attendance.clock.store'), [
+                'event' => 'check_in',
+                'location' => ['lat' => 999, 'lng' => -99.13],
+            ])->assertUnprocessable()
+            ->assertJsonValidationErrors('location.lat');
+    }
+
     public function test_the_clock_does_not_report_present_when_the_check_in_was_removed(): void
     {
         $this->actingAs($this->employee);

@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'date', 'check_in', 'meal_out', 'meal_in', 'check_out', 'locations', 'status', 'late_waived', 'notes'])]
+#[Fillable(['user_id', 'date', 'check_in', 'meal_out', 'meal_in', 'check_out', 'locations', 'manual_punches', 'status', 'late_waived', 'notes'])]
 class AttendanceRecord extends Model
 {
     public const STATUS_PRESENT = 'present';
@@ -32,6 +32,7 @@ class AttendanceRecord extends Model
             'date' => 'date:Y-m-d',
             'late_waived' => 'boolean',
             'locations' => 'array',
+            'manual_punches' => 'array',
         ];
     }
 
@@ -97,6 +98,37 @@ class AttendanceRecord extends Model
     }
 
     /**
+     * Whether the attendance event was captured by hand from incidencias.
+     */
+    public function isManualPunch(string $event): bool
+    {
+        return (bool) ($this->manual_punches[$event] ?? false);
+    }
+
+    /**
+     * Remember that an attendance event was captured by hand from incidencias.
+     */
+    public function markManual(string $event): void
+    {
+        $manual = $this->manual_punches ?? [];
+        $manual[$event] = true;
+
+        $this->manual_punches = $manual;
+    }
+
+    /**
+     * Forget the manual mark of an attendance event.
+     */
+    public function clearManual(string $event): void
+    {
+        $manual = $this->manual_punches ?? [];
+
+        unset($manual[$event]);
+
+        $this->manual_punches = $manual === [] ? null : $manual;
+    }
+
+    /**
      * Attendance events of the day with their time and captured location.
      *
      * @return array<int, array<string, mixed>>
@@ -109,6 +141,7 @@ class AttendanceRecord extends Model
                 'label' => $label,
                 'time' => $this->timeLabel($this->{$event}),
                 'location' => $this->locationFor($event),
+                'manual' => $this->isManualPunch($event),
             ])
             ->values()
             ->all();

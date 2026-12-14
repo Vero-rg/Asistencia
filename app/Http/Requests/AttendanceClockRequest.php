@@ -31,6 +31,10 @@ class AttendanceClockRequest extends FormRequest
     {
         return [
             'event' => ['required', 'string', Rule::in(self::EVENTS)],
+            'location' => ['nullable', 'array'],
+            'location.lat' => ['required_with:location', 'numeric', 'between:-90,90'],
+            'location.lng' => ['required_with:location', 'numeric', 'between:-180,180'],
+            'location.accuracy' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 
@@ -44,6 +48,8 @@ class AttendanceClockRequest extends FormRequest
         return [
             'event.required' => 'Selecciona el registro que quieres guardar.',
             'event.in' => 'El tipo de registro no es válido.',
+            'location.lat.between' => 'La ubicación recibida no es válida.',
+            'location.lng.between' => 'La ubicación recibida no es válida.',
         ];
     }
 }

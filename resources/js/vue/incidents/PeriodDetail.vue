@@ -21,7 +21,6 @@ import {
     Warning,
 } from '@element-plus/icons-vue';
 
-import AttendanceFormDialog from './AttendanceFormDialog.vue';
 import IncidentFormDialog from './IncidentFormDialog.vue';
 import PunchFormDialog from './PunchFormDialog.vue';
 import { errorMessage, sendDelete, sendJson } from './api';
@@ -108,11 +107,6 @@ const onlyWithActivity = ref(false);
 
 const SYNC_INTERVAL = 15000;
 let syncTimer = null;
-
-const attendanceDialogVisible = ref(false);
-const editingRecord = ref(null);
-const attendancePreset = reactive({ user_id: null, date: '' });
-const attendanceConflict = ref(null);
 
 const incidentDialogVisible = ref(false);
 const editingIncident = ref(null);
@@ -354,18 +348,6 @@ function openRecords(employee, day) {
     recordsPreset.user_id = employee.id;
     recordsPreset.date = day.date;
     recordsDialogVisible.value = true;
-}
-
-function editFromRecords() {
-    const row = recordsRow.value;
-    const day = recordsDay.value;
-
-    if (!row || !day) {
-        return;
-    }
-
-    recordsDialogVisible.value = false;
-    openAttendance(row.user, day);
 }
 
 /*
@@ -647,7 +629,7 @@ async function refresh(silent = true) {
  * Background sync: keeps the grid up to date while people register attendance.
  */
 async function syncInBackground() {
-    const isEditing = attendanceDialogVisible.value || incidentDialogVisible.value;
+    const isEditing = incidentDialogVisible.value;
 
     if (refreshing.value || isEditing || busyKey.value || document.hidden) {
         return;
@@ -697,14 +679,6 @@ onBeforeUnmount(() => {
     window.removeEventListener('attendance:registered', handleAttendanceRegistered);
 });
 
-function openAttendance(employee, day) {
-    editingRecord.value = day.record;
-    attendancePreset.user_id = employee.id;
-    attendancePreset.date = day.date;
-    attendanceConflict.value = day.incident ? incidentLabel(day.incident) : null;
-    attendanceDialogVisible.value = true;
-}
-
 function openIncident(employee, day, incident = null) {
     editingIncident.value = incident;
     incidentPreset.user_id = employee.id;
@@ -718,7 +692,6 @@ function openIncident(employee, day, incident = null) {
 
 async function handleSaved(message) {
     incidentDialogVisible.value = false;
-    attendanceDialogVisible.value = false;
 
     await refresh();
 
@@ -913,9 +886,6 @@ function handleCommand(command, employee, day) {
     }
 
     switch (command) {
-        case 'attendance':
-            openAttendance(employee, day);
-            break;
         case 'toggle-late':
             toggleLateRetardo(day);
             break;
@@ -1403,19 +1373,17 @@ function openNewIncident() {
                                     <template #dropdown>
                                         <el-dropdown-menu>
                                             <el-dropdown-item
-                                                v-if="can.manage"
-                                                command="attendance"
-                                                :icon="EditPen"
-                                            >
-                                                {{ day.record ? 'Editar asistencia' : 'Registrar asistencia' }}
-                                            </el-dropdown-item>
-
-                                            <el-dropdown-item
-                                                v-if="day.record"
+                                                v-if="day.record || can.manage"
                                                 command="records"
-                                                :icon="MapLocation"
+                                                :icon="can.manage ? EditPen : MapLocation"
                                             >
-                                                Ver registros y ubicación
+                                                {{
+                                                    day.record
+                                                        ? can.manage
+                                                            ? 'Editar registros'
+                                                            : 'Ver registros y ubicación'
+                                                        : 'Registrar asistencia'
+                                                }}
                                             </el-dropdown-item>
 
                                             <el-dropdown-item
@@ -1580,8 +1548,16 @@ function openNewIncident() {
                         </span>
                     </span>
 
-                    <span v-if="punch.location" class="record-list__place">
+                    <span class="record-list__place">
+                        <span
+                            v-if="punch.manual"
+                            class="ios-chip ios-chip--warning record-list__tag"
+                        >
+                            Registro manual
+                        </span>
+
                         <a
+                            v-if="punch.location"
                             class="record-list__link"
                             :href="mapsUrl(punch.location)"
                             target="_blank"
@@ -1590,10 +1566,8 @@ function openNewIncident() {
                             <el-icon :size="12"><MapLocation /></el-icon>
                             {{ coordLabel(punch.location) }}
                         </a>
-                    </span>
 
-                    <span v-else class="record-list__place record-list__place--empty">
-                        Sin ubicación
+                        <span v-else class="record-list__place--empty">Sin ubicación</span>
                     </span>
                 </li>
             </ol>
@@ -1603,25 +1577,16 @@ function openNewIncident() {
             <template #footer>
                 <div class="record-actions">
                     <button type="button" class="ios-button" @click="recordsDialogVisible = false">
-                        Cerrar
-                    </button>
-                    <button
-                        v-if="can.manage"
-                        type="button"
-                        class="ios-button"
-                        @click="openNewPunch"
-                    >
-                        <el-icon :size="15"><Plus /></el-icon>
-                        Agregar registro
+                        Cancelar
                     </button>
                     <button
                         v-if="can.manage"
                         type="button"
                         class="ios-button ios-button--primary"
-                        @click="editFromRecords"
+                        @click="openNewPunch"
                     >
-                        <el-icon :size="15"><EditPen /></el-icon>
-                        Editar asistencia
+                        <el-icon :size="15"><Plus /></el-icon>
+                        Agregar registro
                     </button>
                 </div>
             </template>
@@ -1637,17 +1602,6 @@ function openNewIncident() {
             :max-date="period.end_date ?? ''"
             :store-url="urls.attendancePunchStore"
             @saved="handlePunchSaved"
-        />
-
-        <AttendanceFormDialog
-            v-model="attendanceDialogVisible"
-            :record="editingRecord"
-            :users="users"
-            :default-date="attendancePreset.date"
-            :default-user-id="attendancePreset.user_id"
-            :conflict-label="attendanceConflict"
-            :store-url="urls.attendanceStore"
-            @saved="(payload) => handleSaved(payload?.message ?? 'Registro de asistencia guardado.')"
         />
 
         <IncidentFormDialog
@@ -1816,6 +1770,12 @@ function openNewIncident() {
 .record-dialog .record-list__place--empty {
     font-style: italic;
     color: var(--ios-text-faint);
+}
+
+.record-dialog .record-list__tag {
+    padding: 0.16rem 0.5rem;
+    font-size: 0.62rem;
+    letter-spacing: 0.01em;
 }
 
 .record-dialog .record-list__link {

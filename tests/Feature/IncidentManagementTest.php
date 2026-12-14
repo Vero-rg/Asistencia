@@ -1135,6 +1135,50 @@ class IncidentManagementTest extends TestCase
         $this->assertSame('08:30', $record->refresh()->checkInLabel());
     }
 
+    public function test_a_punch_captured_in_incidents_is_flagged_as_manual(): void
+    {
+        $this->giveEmployeeTheMorningSchedule();
+
+        $this->postJson(route('incidents.attendance.punch.store'), [
+            'user_id' => $this->employee->id,
+            'date' => '2026-12-04',
+            'event' => 'check_in',
+            'time' => '08:05',
+        ])->assertCreated()
+            ->assertJsonPath('record.punches.0.key', 'check_in')
+            ->assertJsonPath('record.punches.0.manual', true)
+            ->assertJsonPath('record.punches.1.manual', false);
+
+        $record = AttendanceRecord::firstOrFail();
+
+        $this->putJson(route('incidents.attendance.punch.update', $record), [
+            'event' => 'check_in',
+            'time' => '08:30',
+        ])->assertOk()
+            ->assertJsonPath('record.punches.0.manual', true);
+
+        $this->deleteJson(route('incidents.attendance.punch.destroy', [
+            'record' => $record,
+            'event' => 'check_in',
+        ]))->assertOk();
+
+        $this->assertDatabaseMissing('attendance_records', ['id' => $record->id]);
+    }
+
+    public function test_a_punch_registered_from_the_clock_is_not_flagged_as_manual(): void
+    {
+        $this->giveEmployeeTheMorningSchedule();
+
+        $this->actingAs($this->employee)
+            ->postJson('/asistencia/reloj', ['event' => 'check_in'])
+            ->assertOk();
+
+        $record = AttendanceRecord::firstOrFail();
+
+        $this->assertFalse($record->isManualPunch('check_in'));
+        $this->assertFalse(collect($record->punches())->firstWhere('key', 'check_in')['manual']);
+    }
+
     public function test_removing_the_check_in_leaves_the_day_without_a_present_status(): void
     {
         $this->giveEmployeeTheMorningSchedule();

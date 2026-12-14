@@ -634,6 +634,13 @@ class IncidentController extends Controller
         $settings = PayrollSetting::current();
 
         $record = new AttendanceRecord($data);
+
+        foreach (array_keys(AttendanceRecord::punchLabels()) as $event) {
+            if (filled($record->{$event})) {
+                $record->markManual($event);
+            }
+        }
+
         $record->status = $data['status'] ?? $record->derivedStatus(
             User::find($data['user_id'])?->scheduleDayFor(CarbonImmutable::parse((string) $data['date'])),
             $settings->toleranceMinutes(),
@@ -664,7 +671,25 @@ class IncidentController extends Controller
             $data['late_waived'] = false;
         }
 
+        $previous = [];
+
+        foreach (array_keys(AttendanceRecord::punchLabels()) as $event) {
+            $previous[$event] = $record->{$event} ? substr((string) $record->{$event}, 0, 5) : null;
+        }
+
         $record->fill($data);
+
+        // Toda marca capturada o corregida desde incidencias queda como manual.
+        foreach ($previous as $event => $before) {
+            $current = $record->{$event} ? substr((string) $record->{$event}, 0, 5) : null;
+
+            if ($current !== null && $current !== $before) {
+                $record->markManual($event);
+            } elseif ($current === null && $before !== null) {
+                $record->clearManual($event);
+            }
+        }
+
         $record->load(['user.schedule.days']);
         $record->status = $data['status'] ?? $record->derivedStatus(
             $record->user->scheduleDayFor($record->date),
@@ -800,6 +825,7 @@ class IncidentController extends Controller
         ]);
 
         $record->{$event} = $validated['time'];
+        $record->markManual($event);
         $this->syncRecordStatus($record, $settings);
         $record->save();
 
@@ -848,6 +874,7 @@ class IncidentController extends Controller
         }
 
         $record->{$event} = $validated['time'];
+        $record->markManual($event);
         $this->syncRecordStatus($record, $settings);
         $record->save();
         $record->load(['user.schedule.days']);
@@ -882,6 +909,7 @@ class IncidentController extends Controller
 
         $record->{$event} = null;
         $record->clearLocation($event);
+        $record->clearManual($event);
 
         if ($event === 'check_in') {
             $record->late_waived = false;
