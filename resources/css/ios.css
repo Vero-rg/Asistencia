@@ -1,0 +1,1011 @@
+/*
+ * Sistema visual "iOS" compartido por las vistas Blade.
+ *
+ * Este archivo se carga después de Tailwind y de Element Plus, por lo que
+ * también es el lugar donde fijamos el color primario del proyecto: el indigo
+ * que usan los botones de "Crear usuario".
+ */
+
+/*
+ * `:root:root` gana en especificidad al `:root` de Element Plus, que se
+ * inyecta después de este archivo cuando carga la isla de Vue.
+ */
+:root:root {
+    /* Marca */
+    --ios-tint: #4f46e5;
+    --ios-tint-strong: #4338ca;
+    --ios-tint-soft: #eef2ff;
+
+    /* Degradados de la marca */
+    --ios-accent-from: #6366f1;
+    --ios-accent-to: #4f46e5;
+    --ios-accent-deep: #4338ca;
+    --ios-accent-deepest: #312e81;
+
+    /* Superficies */
+    --ios-surface: rgba(255, 255, 255, 0.94);
+    --ios-srf-solid: #ffffff;
+    --ios-srf-muted: #f8fafc;
+    --ios-srf-soft: #f1f5f9;
+    --ios-srf-strong: #e2e8f0;
+    --ios-srf-stronger: #cbd5e1;
+    --ios-srf-tint: #fbfcff;
+    --ios-srf-alt: #eef2f7;
+    --ios-srf-inverse: #0f172a;
+    --ios-glass: rgba(255, 255, 255, 0.94);
+    --ios-glass-soft: rgba(248, 250, 252, 0.85);
+    --ios-card-line: rgba(255, 255, 255, 0.9);
+
+    /* Líneas */
+    --ios-hairline: rgba(148, 163, 184, 0.22);
+    --ios-hairline-strong: rgba(148, 163, 184, 0.32);
+    --ios-line: #e2e8f0;
+    --ios-line-soft: #eef2f7;
+    --ios-line-strong: #cbd5e1;
+
+    /* Texto */
+    --ios-text: #0f172a;
+    --ios-text-deep: #1e293b;
+    --ios-text-2: #334155;
+    --ios-text-3: #475569;
+    --ios-text-muted: #64748b;
+    --ios-text-faint: #94a3b8;
+    --ios-text-ghost: #cbd5e1;
+    --ios-on-accent: #ffffff;
+
+    /* Indigo */
+    --ios-tint-fg: #4f46e5;
+    --ios-tint-deep: #3730a3;
+    --ios-tint-light: #a5b4fc;
+    --ios-tint-bright: #818cf8;
+    --ios-tint-soft-2: #e0e7ff;
+    --ios-tint-soft-3: #e6ebff;
+    --ios-tint-line: #c7d2fe;
+    --ios-on-tint: #e0e7ff;
+
+    /* Violeta */
+    --ios-violet: #7c3aed;
+    --ios-violet-deep: #6d28d9;
+    --ios-violet-deepest: #5b21b6;
+    --ios-violet-bright: #8b5cf6;
+    --ios-violet-soft: #f5f3ff;
+    --ios-violet-soft-2: #ede9fe;
+    --ios-violet-line: #ddd6fe;
+
+    /* Éxito */
+    --ios-success: #10b981;
+    --ios-success-2: #34d399;
+    --ios-success-3: #059669;
+    --ios-success-4: #047857;
+    --ios-success-text: #047857;
+    --ios-success-text-2: #059669;
+    --ios-success-deep: #065f46;
+    --ios-success-deep-2: #115e59;
+    --ios-success-deep-3: #064e3b;
+    --ios-success-soft: #ecfdf5;
+    --ios-success-soft-2: #d1fae5;
+    --ios-success-line: #a7f3d0;
+
+    /* Advertencia */
+    --ios-warning: #f59e0b;
+    --ios-warning-text: #92400e;
+    --ios-warning-text-2: #b45309;
+    --ios-warning-text-3: #d97706;
+    --ios-warning-deep: #9a3412;
+    --ios-warning-deep-2: #c2410c;
+    --ios-warning-soft: #fffbeb;
+    --ios-warning-soft-2: #fef3c7;
+    --ios-warning-soft-3: #fff7ed;
+    --ios-warning-soft-4: #ffedd5;
+    --ios-warning-line: #fde68a;
+    --ios-warning-line-2: #fed7aa;
+    --ios-warning-line-3: #fbbf24;
+
+    /* Peligro */
+    --ios-danger: #f43f5e;
+    --ios-danger-2: #e11d48;
+    --ios-danger-text: #e11d48;
+    --ios-danger-text-2: #be123c;
+    --ios-danger-text-3: #9f1239;
+    --ios-danger-soft: #fff1f2;
+    --ios-danger-soft-2: #ffe4e6;
+    --ios-danger-line: #fecdd3;
+
+    /* Información */
+    --ios-info: #0ea5e9;
+    --ios-info-text: #0369a1;
+    --ios-info-text-2: #075985;
+    --ios-info-soft: #f0f9ff;
+    --ios-info-soft-2: #e0f2fe;
+    --ios-info-line: #bae6fd;
+
+    /* Radios */
+    --ios-radius-card: 1.5rem;
+    --ios-radius-field: 0.9rem;
+    --ios-radius-button: 1rem;
+
+    /* Element Plus: primary por defecto (indigo 600) */
+    --el-color-primary: #4f46e5;
+    --el-color-primary-light-3: #6366f1;
+    --el-color-primary-light-5: #a5b4fc;
+    --el-color-primary-light-7: #c7d2fe;
+    --el-color-primary-light-8: #e0e7ff;
+    --el-color-primary-light-9: #eef2ff;
+    --el-color-primary-dark-2: #4338ca;
+    --el-border-radius-base: 0.75rem;
+    --el-border-radius-small: 0.6rem;
+    --el-border-radius-round: 999px;
+}
+
+/* ------------------------------------------------------------------ *
+ * Tarjetas
+ * ------------------------------------------------------------------ */
+
+@layer components {
+.ios-card {
+    overflow: hidden;
+    border-radius: var(--ios-radius-card);
+    border: 1px solid var(--ios-card-line);
+    background-color: var(--ios-surface);
+    box-shadow: 0 24px 50px -38px rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(16px);
+}
+
+.ios-card--plain {
+    box-shadow: 0 18px 38px -34px rgba(15, 23, 42, 0.45);
+}
+
+.ios-inset {
+    border-radius: 1.15rem;
+    border: 1px solid var(--ios-hairline);
+    background-color: var(--ios-srf-muted);
+}
+
+/* ------------------------------------------------------------------ *
+ * Campos nativos
+ * ------------------------------------------------------------------ */
+
+.ios-field {
+    display: block;
+    width: 100%;
+    -webkit-appearance: none;
+    appearance: none;
+    border: 1px solid var(--ios-line);
+    border-radius: var(--ios-radius-field);
+    background-color: var(--ios-srf-muted);
+    padding: 0.7rem 0.9rem;
+    font-size: 0.92rem;
+    line-height: 1.35;
+    color: var(--ios-text);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.ios-field::placeholder {
+    color: var(--ios-text-faint);
+}
+
+.ios-field:hover {
+    background-color: var(--ios-srf-soft);
+}
+
+.ios-field:focus {
+    outline: none;
+    border-color: var(--ios-tint-bright);
+    background-color: var(--ios-srf-solid);
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.14);
+}
+
+.ios-field:disabled {
+    background-color: var(--ios-srf-muted);
+    color: var(--ios-text-faint);
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+.ios-field:disabled:hover {
+    background-color: var(--ios-srf-muted);
+}
+
+/*
+ * Chrome pinta el autocompletado con su propio color; lo reemplazamos por el
+ * de la superficie del campo (sólido, nunca translúcido) para que el input se
+ * vea de un solo tono. El estado enfocado conserva además el halo.
+ */
+.ios-field:-webkit-autofill,
+.ios-field:-webkit-autofill:hover {
+    -webkit-text-fill-color: var(--ios-text);
+    caret-color: var(--ios-text);
+    box-shadow: 0 0 0 100rem var(--ios-srf-muted) inset;
+}
+
+.ios-field:-webkit-autofill:focus {
+    box-shadow: 0 0 0 100rem var(--ios-srf-solid) inset, 0 0 0 4px rgba(99, 102, 241, 0.14);
+}
+
+}
+
+/* ------------------------------------------------------------------ *
+ * Islas de Element Plus integradas en filas iOS
+ *
+ * Estas reglas quedan fuera de `@layer` a propósito: el CSS de Element Plus
+ * no usa capas, así que necesita la misma "fuerza" (o más) para ganarle.
+ * ------------------------------------------------------------------ */
+
+.el-field-island {
+    min-height: 2.85rem;
+}
+
+.el-field-island .el-select,
+.el-field-island .el-date-editor.el-input,
+.el-field-island .el-date-editor .el-input__wrapper {
+    width: 100%;
+}
+
+.el-field-island .el-select__wrapper,
+.el-field-island .el-input__wrapper {
+    min-height: 2.85rem;
+    padding: 0 0.9rem;
+    border-radius: var(--ios-radius-field);
+    background-color: var(--ios-srf-muted);
+    box-shadow: 0 0 0 1px var(--ios-line) inset;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.el-field-island .el-select__wrapper:hover,
+.el-field-island .el-input__wrapper:hover {
+    background-color: var(--ios-srf-soft);
+}
+
+.el-field-island .el-select__wrapper.is-focused,
+.el-field-island .el-input__wrapper.is-focus {
+    background-color: var(--ios-srf-solid);
+    box-shadow: 0 0 0 1px var(--ios-tint-bright) inset, 0 0 0 4px rgba(99, 102, 241, 0.14);
+}
+
+.el-field-island .el-select__selected-item,
+.el-field-island .el-select__placeholder,
+.el-field-island .el-input__inner {
+    font-size: 0.92rem;
+    color: var(--ios-text);
+}
+
+.el-field-island .el-select__placeholder.is-transparent,
+.el-field-island .el-input__inner::placeholder {
+    color: var(--ios-text-faint);
+}
+
+.el-field-island .el-select__caret,
+.el-field-island .el-input__icon {
+    color: var(--ios-text-faint);
+}
+
+.el-field-island .is-invalid .el-select__wrapper,
+.el-field-island .is-invalid .el-input__wrapper {
+    box-shadow: 0 0 0 1px var(--ios-danger) inset;
+}
+
+/* El panel de Element Plus se dibuja fuera de la tarjeta */
+.el-field-island .is-invalid ~ .el-popper,
+html .el-picker-panel,
+html .el-select-dropdown {
+    border-radius: 1rem;
+}
+
+/* ------------------------------------------------------------------ *
+ * Switch estilo iOS
+ * ------------------------------------------------------------------ */
+
+@layer components {
+
+.ios-switch {
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+    width: 51px;
+    height: 31px;
+    border-radius: 999px;
+    background-color: var(--ios-srf-strong);
+    transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ios-switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 999px;
+    background-color: var(--ios-srf-solid);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+    transition: transform 0.2s ease;
+}
+
+.ios-switch-input:checked + .ios-switch {
+    background-color: var(--ios-success);
+}
+
+.ios-switch-input:checked + .ios-switch::after {
+    transform: translateX(20px);
+}
+
+.ios-switch-input:focus-visible + .ios-switch {
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.22);
+}
+
+/* ------------------------------------------------------------------ *
+ * Botones
+ * ------------------------------------------------------------------ */
+
+.ios-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.7rem 1.1rem;
+    border: 1px solid transparent;
+    border-radius: var(--ios-radius-button);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.15;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.ios-button:active {
+    transform: scale(0.985);
+}
+
+.ios-button:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.22);
+}
+
+.ios-button--primary {
+    background-image: linear-gradient(180deg, var(--ios-accent-from), var(--ios-accent-to));
+    color: #ffffff;
+    box-shadow: 0 14px 26px -16px rgba(79, 70, 229, 0.7);
+}
+
+.ios-button--primary:hover {
+    background-image: linear-gradient(180deg, var(--ios-accent-to), var(--ios-accent-deep));
+}
+
+.ios-button--secondary {
+    border-color: var(--ios-hairline-strong);
+    background-color: var(--ios-srf-solid);
+    color: var(--ios-text-3);
+    box-shadow: 0 10px 20px -20px rgba(15, 23, 42, 0.45);
+}
+
+.ios-button--secondary:hover {
+    background-color: var(--ios-srf-muted);
+    color: var(--ios-text);
+}
+
+.ios-button--danger {
+    border-color: var(--ios-danger-line);
+    background-color: var(--ios-srf-solid);
+    color: var(--ios-danger-text);
+}
+
+.ios-button--danger:hover {
+    background-color: var(--ios-danger-soft);
+}
+
+.ios-button--sm {
+    padding: 0.5rem 0.85rem;
+    border-radius: 0.8rem;
+    font-size: 0.8rem;
+}
+
+.ios-button:disabled,
+.ios-button[aria-disabled='true'] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    box-shadow: none;
+    transform: none;
+}
+
+.ios-button--primary:disabled {
+    background-image: linear-gradient(180deg, #a5b4fc, var(--ios-tint-bright));
+}
+
+/* ------------------------------------------------------------------ *
+ * Pills
+ * ------------------------------------------------------------------ */
+
+.ios-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border-radius: 999px;
+    border: 1px solid var(--ios-hairline);
+    background-color: var(--ios-glass);
+    padding: 0.4rem 0.8rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ios-text-3);
+    box-shadow: 0 10px 22px -24px rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(12px);
+    transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.ios-pill:hover {
+    border-color: var(--ios-tint-line);
+    background-color: var(--ios-srf-solid);
+    color: var(--ios-tint-strong);
+}
+}
+
+/* ------------------------------------------------------------------ *
+ * Diálogos de Element Plus con piel iOS
+ *
+ * Estas reglas quedan fuera de `@layer` por la misma razón que las de los
+ * campos: el CSS de Element Plus no usa capas y hay que igualarle la fuerza.
+ * ------------------------------------------------------------------ */
+
+html .ios-dialog {
+    overflow: hidden;
+    border-radius: 1.6rem;
+    padding: 0;
+    background-color: var(--ios-srf-solid);
+    box-shadow:
+        0 0 0 1px rgba(148, 163, 184, 0.18),
+        0 40px 80px -46px rgba(15, 23, 42, 0.65);
+}
+
+html .ios-dialog .el-dialog__header {
+    margin: 0;
+    padding: 1.15rem 1.5rem 0.95rem;
+    border-bottom: 1px solid var(--ios-hairline);
+}
+
+html .ios-dialog .el-dialog__headerbtn {
+    top: 0.85rem;
+    right: 0.85rem;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 999px;
+    background-color: var(--ios-srf-soft);
+    transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+html .ios-dialog .el-dialog__headerbtn:hover {
+    background-color: var(--ios-srf-strong);
+}
+
+html .ios-dialog .el-dialog__headerbtn:active {
+    transform: scale(0.94);
+}
+
+html .ios-dialog .el-dialog__headerbtn .el-dialog__close {
+    font-size: 0.95rem;
+    color: var(--ios-text-3);
+}
+
+html .ios-dialog .el-dialog__body {
+    padding: 1.15rem 1.5rem 1rem;
+    color: var(--ios-text-2);
+}
+
+html .ios-dialog .el-dialog__footer {
+    padding: 0 1.5rem 1.35rem;
+}
+
+/* Formularios dentro de los diálogos */
+
+html .ios-dialog .el-form-item {
+    margin-bottom: 1rem;
+}
+
+html .ios-dialog .el-form-item:last-child {
+    margin-bottom: 0;
+}
+
+html .ios-dialog .el-form-item__label {
+    margin-bottom: 0.3rem;
+    padding: 0;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ios-text-3);
+}
+
+html .ios-dialog .el-form-item__error {
+    position: static;
+    width: 100%;
+    flex: 0 0 100%;
+    margin-top: 0.22rem;
+    padding-top: 0;
+    font-size: 0.72rem;
+    line-height: 1.35;
+}
+
+/*
+ * El control debe medir lo mismo que su campo interior: Element Plus deja el
+ * contenedor en 32px mientras el wrapper mide ~46px, y el mensaje de validación
+ * terminaba dibujado encima del input.
+ */
+html .ios-dialog .el-input,
+html .ios-dialog .el-select,
+html .ios-dialog .el-input-number,
+html .ios-dialog .el-date-editor.el-input {
+    height: auto;
+}
+
+html .ios-dialog .el-form-item__content {
+    align-items: flex-start;
+}
+
+html .ios-dialog .el-input__wrapper,
+html .ios-dialog .el-select__wrapper {
+    min-height: 2.85rem;
+    padding: 0 0.9rem;
+    border-radius: var(--ios-radius-field);
+    background-color: var(--ios-srf-muted);
+    box-shadow: 0 0 0 1px var(--ios-line) inset;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+html .ios-dialog .el-input__wrapper:hover,
+html .ios-dialog .el-select__wrapper:hover {
+    background-color: var(--ios-srf-soft);
+}
+
+html .ios-dialog .el-input__wrapper.is-focus,
+html .ios-dialog .el-select__wrapper.is-focused {
+    background-color: var(--ios-srf-solid);
+    box-shadow: 0 0 0 1px var(--ios-tint-bright) inset, 0 0 0 4px rgba(99, 102, 241, 0.14);
+}
+
+html .ios-dialog .el-input__inner,
+html .ios-dialog .el-select__selected-item,
+html .ios-dialog .el-select__placeholder {
+    font-size: 0.92rem;
+    color: var(--ios-text);
+}
+
+html .ios-dialog .el-textarea__inner {
+    padding: 0.7rem 0.9rem;
+    border-radius: var(--ios-radius-field);
+    background-color: var(--ios-srf-muted);
+    box-shadow: 0 0 0 1px var(--ios-line) inset;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+html .ios-dialog .el-textarea__inner:focus {
+    background-color: var(--ios-srf-solid);
+    box-shadow: 0 0 0 1px var(--ios-tint-bright) inset, 0 0 0 4px rgba(99, 102, 241, 0.14);
+}
+
+html .ios-dialog .el-input-number {
+    width: 100%;
+}
+
+html .ios-dialog .el-input-number .el-input__inner {
+    text-align: left;
+}
+
+html .ios-dialog .el-date-editor.el-input,
+html .ios-dialog .el-date-editor.el-input__wrapper {
+    width: 100%;
+}
+
+/* ------------------------------------------------------------------ *
+ * Segmentado (el-segmented) estilo iOS
+ * ------------------------------------------------------------------ */
+
+html .el-segmented {
+    --el-segmented-bg-color: #f1f5f9;
+    --el-segmented-color: #475569;
+    --el-segmented-item-selected-bg-color: #ffffff;
+    --el-segmented-item-selected-color: #4338ca;
+    --el-segmented-item-hover-bg-color: rgba(255, 255, 255, 0.65);
+    --el-segmented-item-active-bg-color: var(--ios-glass);
+    border-radius: var(--ios-radius-field);
+    padding: 0.25rem;
+}
+
+html .el-segmented .el-segmented__item {
+    border-radius: 0.7rem;
+    font-weight: 600;
+    font-size: 0.82rem;
+}
+
+html .el-segmented .el-segmented__item-selected {
+    box-shadow:
+        0 0 0 1px rgba(148, 163, 184, 0.22),
+        0 8px 18px -14px rgba(15, 23, 42, 0.55);
+}
+
+/* Switch de Element Plus con los colores de iOS */
+
+html .el-switch {
+    --el-switch-on-color: #10b981;
+    --el-switch-off-color: #e2e8f0;
+    --el-switch-border-color: transparent;
+}
+
+html .el-switch .el-switch__core {
+    border-radius: 999px;
+}
+
+html .el-switch.is-checked .el-switch__core .el-switch__action {
+    color: var(--ios-success);
+}
+
+/* ------------------------------------------------------------------ *
+ * Menús desplegables, popovers, avisos y confirms
+ * ------------------------------------------------------------------ */
+
+html .ios-menu.el-popper,
+html .ios-menu.el-dropdown__popper,
+html .ios-menu {
+    border: 1px solid var(--ios-hairline) !important;
+    border-radius: 1rem !important;
+    padding: 0.35rem;
+    box-shadow: 0 30px 60px -40px rgba(15, 23, 42, 0.6);
+}
+
+html .ios-menu .el-dropdown-menu {
+    max-height: min(70vh, 26rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0;
+    background-color: transparent;
+}
+
+html .ios-menu .el-dropdown-menu__item {
+    margin: 0.08rem 0;
+    border-radius: 0.65rem;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.82rem;
+    line-height: 1.25;
+    color: var(--ios-text-2);
+}
+
+html .ios-menu .el-dropdown-menu__item:not(.is-disabled):focus,
+html .ios-menu .el-dropdown-menu__item:not(.is-disabled):hover {
+    background-color: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
+}
+
+html .ios-menu .el-dropdown-menu__item--divided {
+    margin-top: 0.35rem;
+    border-top: 1px solid var(--ios-hairline);
+    padding-top: 0.5rem;
+}
+
+html .ios-menu .el-dropdown-menu__item--divided::before {
+    display: none;
+}
+
+html .ios-menu .ios-menu-label {
+    margin: 0.4rem 0 0.1rem;
+    padding: 0.1rem 0.7rem;
+    border-radius: 0;
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ios-text-faint);
+    cursor: default;
+}
+
+html .ios-menu .ios-menu-label:hover {
+    background-color: transparent;
+    color: var(--ios-text-faint);
+}
+
+html .ios-pop.el-popper {
+    border: 1px solid var(--ios-hairline) !important;
+    border-radius: 1.15rem !important;
+    padding: 0.85rem;
+    box-shadow: 0 30px 60px -40px rgba(15, 23, 42, 0.6);
+}
+
+html .el-message-box {
+    border-radius: 1.25rem;
+    border: 1px solid var(--ios-hairline);
+    padding: 1.25rem 1.35rem 1.1rem;
+    box-shadow: 0 40px 70px -45px rgba(15, 23, 42, 0.6);
+}
+
+html .el-message-box__title {
+    font-size: 1rem;
+    font-weight: 650;
+    color: var(--ios-text);
+}
+
+html .el-message-box__content {
+    padding-top: 0.4rem;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: var(--ios-text-3);
+}
+
+html .el-message-box__btns {
+    gap: 0.5rem;
+    padding-top: 1rem;
+}
+
+html .el-message-box__btns .el-button {
+    border-radius: 0.8rem;
+    font-weight: 600;
+}
+
+html .el-message {
+    border-radius: 1rem;
+    border: 1px solid var(--ios-hairline);
+    box-shadow: 0 24px 40px -30px rgba(15, 23, 42, 0.5);
+}
+
+/* El botón primario de Element Plus usa el mismo degradado que `.ios-button` */
+
+html .el-button--primary:not(.is-text):not(.is-link):not(.is-plain) {
+    background-image: linear-gradient(180deg, var(--ios-accent-from), var(--ios-accent-to));
+    border-color: transparent;
+    box-shadow: 0 14px 26px -18px rgba(79, 70, 229, 0.75);
+}
+
+html .el-button--primary:not(.is-text):not(.is-link):not(.is-plain):hover {
+    background-image: linear-gradient(180deg, var(--ios-accent-to), var(--ios-accent-deep));
+}
+
+/* ------------------------------------------------------------------ *
+ * Piezas reutilizables de los módulos
+ * ------------------------------------------------------------------ */
+
+@layer components {
+
+.ios-dialog-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    padding-right: 2rem;
+    text-align: left;
+}
+
+.ios-dialog-head__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    flex-shrink: 0;
+    border-radius: 0.9rem;
+    background-image: linear-gradient(160deg, var(--ios-tint-soft), var(--ios-tint-soft-2));
+    color: var(--ios-tint-strong);
+    box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.16);
+}
+
+.ios-dialog-head__text {
+    min-width: 0;
+}
+
+.ios-dialog-head__eyebrow {
+    margin: 0;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ios-text-faint);
+}
+
+.ios-dialog-head__title {
+    margin: 0.1rem 0 0;
+    font-size: 1.05rem;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    color: var(--ios-text);
+}
+
+.ios-dialog-head__hint {
+    margin: 0.2rem 0 0;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--ios-text-muted);
+}
+
+.ios-dialog__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.6rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--ios-hairline);
+}
+
+.ios-dialog__actions > .ios-button {
+    min-width: 8.5rem;
+}
+
+.ios-dialog__actions--split {
+    justify-content: space-between;
+}
+
+/* Contador con botones - / + */
+
+.ios-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.ios-stepper__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.7rem;
+    height: 2.7rem;
+    flex-shrink: 0;
+    border: 1px solid var(--ios-hairline-strong);
+    border-radius: 0.85rem;
+    background-color: var(--ios-srf-solid);
+    font: inherit;
+    font-size: 1.1rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--ios-tint-strong);
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.ios-stepper__btn:hover {
+    border-color: var(--ios-tint-line);
+    background-color: var(--ios-tint-soft);
+}
+
+.ios-stepper__btn:active {
+    transform: scale(0.95);
+}
+
+.ios-stepper__btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.ios-stepper__value {
+    width: 5rem;
+    padding: 0.6rem 0.5rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+    text-align: center;
+}
+
+.ios-stepper__value::-webkit-outer-spin-button,
+.ios-stepper__value::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.ios-stepper__value {
+    -moz-appearance: textfield;
+}
+
+/* Variante compacta: filas densas (tablas, horarios) donde no cabe la grande */
+
+.ios-stepper--sm {
+    gap: 0.3rem;
+}
+
+.ios-stepper--sm .ios-stepper__btn {
+    width: 2.15rem;
+    height: 2.85rem;
+    border-radius: 0.75rem;
+    font-size: 1rem;
+}
+
+.ios-stepper--sm .ios-stepper__value {
+    width: 2.9rem;
+    min-width: 0;
+    height: 2.85rem;
+    padding: 0 0.25rem;
+    font-size: 0.9rem;
+}
+
+/* Avisos dentro de tarjetas y formularios */
+
+.ios-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid transparent;
+    border-radius: 1rem;
+    font-size: 0.78rem;
+    line-height: 1.4;
+}
+
+.ios-note > .el-icon {
+    margin-top: 1px;
+    flex-shrink: 0;
+}
+
+.ios-note--warning {
+    border-color: var(--ios-warning-line-2);
+    background-color: var(--ios-warning-soft-3);
+    color: var(--ios-warning-deep);
+}
+
+.ios-note--info {
+    border-color: var(--ios-line);
+    background-color: var(--ios-srf-muted);
+    color: var(--ios-text-3);
+}
+
+/* Chip pequeño para contadores */
+
+.ios-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    background-color: var(--ios-srf-soft);
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--ios-text-3);
+    white-space: nowrap;
+}
+
+.ios-chip--success {
+    background-color: var(--ios-success-soft);
+    color: var(--ios-success-text);
+}
+
+.ios-chip--warning {
+    background-color: var(--ios-warning-soft);
+    color: var(--ios-warning-text);
+}
+
+.ios-chip--danger {
+    background-color: var(--ios-danger-soft);
+    color: var(--ios-danger-text-2);
+}
+
+.ios-chip--indigo {
+    background-color: var(--ios-tint-soft);
+    color: var(--ios-tint-strong);
+}
+
+}
+
+/* Ajustes móviles de los diálogos */
+
+@media (max-width: 640px) {
+    html .ios-dialog {
+        width: min(100%, calc(100vw - 1.5rem)) !important;
+        margin-top: 3vh;
+        border-radius: 1.35rem;
+    }
+
+    html .ios-dialog .el-dialog__header {
+        padding: 1rem 1.15rem 0.85rem;
+    }
+
+    html .ios-dialog .el-dialog__body {
+        padding: 1rem 1.15rem 0.9rem;
+    }
+
+    html .ios-dialog .el-dialog__footer {
+        padding: 0 1.15rem 1.15rem;
+    }
+
+    .ios-dialog__actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+
+    .ios-dialog__actions > .ios-button {
+        width: 100%;
+    }
+}
+
+

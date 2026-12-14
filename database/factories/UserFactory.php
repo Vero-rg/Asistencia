@@ -2,6 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -31,6 +33,32 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
         ];
+    }
+
+    /**
+     * Indicate that the user is an active administrator with every permission.
+     */
+    public function admin(): static
+    {
+        return $this->state(function (): array {
+            $role = Role::where('slug', 'admin')->first();
+
+            if (! $role) {
+                $role = Role::create([
+                    'name' => 'Administrador',
+                    'slug' => 'admin',
+                    'description' => 'Control total del sistema y de todos los módulos.',
+                ]);
+            }
+
+            $role->permissions()->sync(Permission::query()->pluck('id')->all());
+
+            return [
+                'role_id' => $role->id,
+                'status' => User::STATUS_ACTIVE,
+                'has_system_access' => true,
+            ];
+        });
     }
 
     /**
