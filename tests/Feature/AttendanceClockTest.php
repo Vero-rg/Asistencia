@@ -166,4 +166,25 @@ class AttendanceClockTest extends TestCase
         $this->getJson(route('attendance.clock.show'))->assertUnauthorized();
         $this->postJson(route('attendance.clock.store'), ['event' => 'check_in'])->assertUnauthorized();
     }
+    public function test_the_clock_does_not_report_present_when_the_check_in_was_removed(): void
+    {
+        $this->actingAs($this->employee);
+
+        AttendanceRecord::create([
+            'user_id' => $this->employee->id,
+            'date' => '2026-12-04',
+            'check_in' => null,
+            'meal_out' => '13:00',
+            'status' => AttendanceRecord::STATUS_PRESENT,
+        ]);
+
+        Carbon::setTestNow(Carbon::parse('2026-12-04 16:00:00'));
+
+        $this->getJson(route('attendance.clock.show'))
+            ->assertOk()
+            ->assertJsonPath('record.status', AttendanceRecord::STATUS_INCOMPLETE)
+            ->assertJsonPath('record.status_label', 'Sin entrada')
+            ->assertJsonPath('next_action', 'check_in')
+            ->assertJsonPath('actions.0.value', 'check_in');
+    }
 }

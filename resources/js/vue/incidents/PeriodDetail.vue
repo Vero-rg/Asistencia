@@ -7,7 +7,9 @@ import {
     ArrowLeftBold,
     ArrowRightBold,
     Calendar,
+    Check,
     Clock,
+    Close,
     Delete,
     EditPen,
     MapLocation,
@@ -21,6 +23,7 @@ import {
 
 import AttendanceFormDialog from './AttendanceFormDialog.vue';
 import IncidentFormDialog from './IncidentFormDialog.vue';
+import PunchFormDialog from './PunchFormDialog.vue';
 import { errorMessage, sendDelete, sendJson } from './api';
 
 const props = defineProps({
@@ -63,6 +66,13 @@ const props = defineProps({
     urls: {
         type: Object,
         required: true,
+    },
+    /**
+     * Permisos del usuario para editar o eliminar registros del periodo.
+     */
+    can: {
+        type: Object,
+        default: () => ({ manage: true, delete: true }),
     },
 });
 
@@ -358,6 +368,144 @@ function editFromRecords() {
     openAttendance(row.user, day);
 }
 
+/*
+ * Edición en línea de una marca del día (hora) y alta de una marca nueva.
+ */
+const editingPunchKey = ref(null);
+const editingPunchTime = ref('');
+const savingPunchKey = ref(null);
+const punchDialogVisible = ref(false);
+const punchPreset = reactive({ user_id: null, user_name: '', date: '' });
+
+/**
+ * Avisa a la barra de reloj (u otras islas) que la asistencia de hoy cambió.
+ */
+function notifyAttendanceChanged() {
+    window.dispatchEvent(new CustomEvent('attendance:changed'));
+}
+
+function startPunchEdit(punch) {
+    if (!props.can.manage || !punch.time) {
+        return;
+    }
+
+    editingPunchKey.value = punch.key;
+    editingPunchTime.value = punch.time;
+}
+
+function cancelPunchEdit() {
+    editingPunchKey.value = null;
+    editingPunchTime.value = '';
+}
+
+async function savePunch(punch) {
+    if (!editingPunchTime.value) {
+        ElMessage.error('Indica la hora del registro.');
+
+        return;
+    }
+
+    savingPunchKey.value = punch.key;
+
+    try {
+        const response = await sendJson(punch.update_url, 'PUT', {
+            event: punch.key,
+            time: editingPunchTime.value,
+        });
+
+        if (!response.ok) {
+            ElMessage.error(errorMessage(response, 'No se pudo actualizar el registro.'));
+
+            return;
+        }
+
+        cancelPunchEdit();
+        await refresh();
+        notifyAttendanceChanged();
+
+        if (response.data?.message) {
+            ElMessage.success(response.data.message);
+        }
+    } catch (error) {
+        ElMessage.error('No se pudo conectar con el servidor.');
+    } finally {
+        savingPunchKey.value = null;
+    }
+}
+
+async function removePunch(punch) {
+    if (!punch.time) {
+        return;
+    }
+
+    try {
+        await ElMessageBox.confirm(
+            `Se eliminará la marca de «${punch.label}» del ${recordsDay.value?.date_label ?? 'día'}.`,
+            'Eliminar registro',
+            {
+                confirmButtonText: 'Sí, eliminar',
+                cancelButtonText: 'Cancelar',
+                type: 'warning',
+            },
+        );
+    } catch (error) {
+        return;
+    }
+
+    savingPunchKey.value = punch.key;
+
+    try {
+        const response = await sendDelete(punch.delete_url);
+
+        if (!response.ok) {
+            ElMessage.error(errorMessage(response, 'No se pudo eliminar el registro.'));
+
+            return;
+        }
+
+        if (editingPunchKey.value === punch.key) {
+            cancelPunchEdit();
+        }
+
+        // Si se borró la última marca, el día completo desaparece: cierra el modal.
+        if (response.data?.deleted_id) {
+            recordsDialogVisible.value = false;
+        }
+
+        await refresh();
+        notifyAttendanceChanged();
+        ElMessage.success(response.data?.message ?? 'Registro eliminado.');
+    } catch (error) {
+        ElMessage.error('No se pudo conectar con el servidor.');
+    } finally {
+        savingPunchKey.value = null;
+    }
+}
+
+function openNewPunch() {
+    const row = recordsRow.value;
+
+    if (!row) {
+        return;
+    }
+
+    punchPreset.user_id = row.user.id;
+    punchPreset.user_name = row.user.name;
+    punchPreset.date = recordsPreset.date;
+    punchDialogVisible.value = true;
+}
+
+async function handlePunchSaved(payload) {
+    if (payload?.date) {
+        recordsPreset.date = payload.date;
+    }
+
+    cancelPunchEdit();
+    await refresh();
+    notifyAttendanceChanged();
+    ElMessage.success(payload?.message ?? 'Registro agregado.');
+}
+
 /**
  * Fecha de hoy en formato Y-m-d, independiente del periodo que se esté viendo.
  */
@@ -428,6 +576,11 @@ function dayStatus(day) {
     }
 
     if (day.record) {
+        // El día conserva marcas sueltas (comida o salida) pero ya no tiene entrada.
+        if (day.record.status === 'incomplete') {
+            return { label: 'Sin entrada', tone: 'slate' };
+        }
+
         if (day.record.late_exceeds) {
             return { label: 'Retardo', tone: 'amber' };
         }
@@ -741,12 +894,27 @@ async function toggleLateRetardo(day) {
 }
 
 function handleCommand(command, employee, day) {
+    if (command === 'records') {
+        openRecords(employee, day);
+
+        return;
+    }
+
+    if (command === 'remove-incident') {
+        if (props.can.delete) {
+            removeIncident(day.incident, incidentLabel(day.incident));
+        }
+
+        return;
+    }
+
+    if (!props.can.manage) {
+        return;
+    }
+
     switch (command) {
         case 'attendance':
             openAttendance(employee, day);
-            break;
-        case 'records':
-            openRecords(employee, day);
             break;
         case 'toggle-late':
             toggleLateRetardo(day);
@@ -763,9 +931,6 @@ function handleCommand(command, employee, day) {
             break;
         case 'edit-incident':
             openIncident(employee, day, day.incident);
-            break;
-        case 'remove-incident':
-            removeIncident(day.incident, incidentLabel(day.incident));
             break;
     }
 }
@@ -1237,7 +1402,11 @@ function openNewIncident() {
 
                                     <template #dropdown>
                                         <el-dropdown-menu>
-                                            <el-dropdown-item command="attendance" :icon="EditPen">
+                                            <el-dropdown-item
+                                                v-if="can.manage"
+                                                command="attendance"
+                                                :icon="EditPen"
+                                            >
                                                 {{ day.record ? 'Editar asistencia' : 'Registrar asistencia' }}
                                             </el-dropdown-item>
 
@@ -1250,21 +1419,21 @@ function openNewIncident() {
                                             </el-dropdown-item>
 
                                             <el-dropdown-item
-                                                v-if="day.record?.late_exceeds"
+                                                v-if="can.manage && day.record?.late_exceeds"
                                                 command="toggle-late"
                                                 :icon="Clock"
                                             >
                                                 Quitar retardo
                                             </el-dropdown-item>
                                             <el-dropdown-item
-                                                v-else-if="day.record?.late_waived && day.record?.late_waivable"
+                                                v-else-if="can.manage && day.record?.late_waived && day.record?.late_waivable"
                                                 command="toggle-late"
                                                 :icon="Clock"
                                             >
                                                 Volver a marcar el retardo
                                             </el-dropdown-item>
 
-                                            <template v-if="!day.incident">
+                                            <template v-if="!day.incident && can.manage">
                                                 <el-dropdown-item divided disabled class="ios-menu-label">
                                                     Incidencias
                                                 </el-dropdown-item>
@@ -1290,11 +1459,21 @@ function openNewIncident() {
                                                 </el-dropdown-item>
                                             </template>
 
-                                            <template v-else>
-                                                <el-dropdown-item command="edit-incident" divided :icon="EditPen">
+                                            <template v-else-if="day.incident && (can.manage || can.delete)">
+                                                <el-dropdown-item
+                                                    v-if="can.manage"
+                                                    command="edit-incident"
+                                                    divided
+                                                    :icon="EditPen"
+                                                >
                                                     Editar incidencia
                                                 </el-dropdown-item>
-                                                <el-dropdown-item command="remove-incident" :icon="Delete">
+                                                <el-dropdown-item
+                                                    v-if="can.delete"
+                                                    command="remove-incident"
+                                                    :icon="Delete"
+                                                    :divided="!can.manage"
+                                                >
                                                     Quitar incidencia
                                                 </el-dropdown-item>
                                             </template>
@@ -1340,11 +1519,65 @@ function openNewIncident() {
                 <li v-for="punch in recordsPunches" :key="punch.key" class="record-list__item">
                     <span class="record-list__label">{{ punch.label }}</span>
 
-                    <span
-                        class="record-list__time"
-                        :class="{ 'record-list__time--empty': !punch.time }"
-                    >
-                        {{ punch.time ?? 'Sin registro' }}
+                    <span v-if="editingPunchKey === punch.key" class="record-list__editor">
+                        <el-time-picker
+                            v-model="editingPunchTime"
+                            format="HH:mm"
+                            value-format="HH:mm"
+                            placeholder="HH:MM"
+                            size="small"
+                            :clearable="false"
+                            class="record-list__picker"
+                        />
+                        <button
+                            type="button"
+                            class="record-icon record-icon--confirm"
+                            :disabled="savingPunchKey === punch.key"
+                            aria-label="Guardar hora"
+                            @click="savePunch(punch)"
+                        >
+                            <el-icon :size="14"><Check /></el-icon>
+                        </button>
+                        <button
+                            type="button"
+                            class="record-icon"
+                            :disabled="savingPunchKey === punch.key"
+                            aria-label="Cancelar edición"
+                            @click="cancelPunchEdit"
+                        >
+                            <el-icon :size="14"><Close /></el-icon>
+                        </button>
+                    </span>
+
+                    <span v-else class="record-list__time-wrap">
+                        <span
+                            class="record-list__time"
+                            :class="{ 'record-list__time--empty': !punch.time }"
+                        >
+                            {{ punch.time ?? 'Sin registro' }}
+                        </span>
+
+                        <span v-if="punch.time && (can.manage || can.delete)" class="record-list__tools">
+                            <button
+                                v-if="can.manage"
+                                type="button"
+                                class="record-icon"
+                                aria-label="Editar hora"
+                                @click="startPunchEdit(punch)"
+                            >
+                                <el-icon :size="13"><EditPen /></el-icon>
+                            </button>
+                            <button
+                                v-if="can.delete"
+                                type="button"
+                                class="record-icon record-icon--danger"
+                                :disabled="savingPunchKey === punch.key"
+                                aria-label="Eliminar registro"
+                                @click="removePunch(punch)"
+                            >
+                                <el-icon :size="13"><Delete /></el-icon>
+                            </button>
+                        </span>
                     </span>
 
                     <span v-if="punch.location" class="record-list__place">
@@ -1373,6 +1606,16 @@ function openNewIncident() {
                         Cerrar
                     </button>
                     <button
+                        v-if="can.manage"
+                        type="button"
+                        class="ios-button"
+                        @click="openNewPunch"
+                    >
+                        <el-icon :size="15"><Plus /></el-icon>
+                        Agregar registro
+                    </button>
+                    <button
+                        v-if="can.manage"
                         type="button"
                         class="ios-button ios-button--primary"
                         @click="editFromRecords"
@@ -1383,6 +1626,18 @@ function openNewIncident() {
                 </div>
             </template>
         </el-dialog>
+
+        <PunchFormDialog
+            v-model="punchDialogVisible"
+            :user-id="punchPreset.user_id"
+            :user-name="punchPreset.user_name"
+            :records="attendanceList"
+            :default-date="punchPreset.date"
+            :min-date="period.start_date ?? ''"
+            :max-date="period.end_date ?? ''"
+            :store-url="urls.attendancePunchStore"
+            @saved="handlePunchSaved"
+        />
 
         <AttendanceFormDialog
             v-model="attendanceDialogVisible"
@@ -1482,6 +1737,64 @@ function openNewIncident() {
     font-variant-numeric: tabular-nums;
     text-align: right;
     color: var(--ios-text);
+}
+
+.record-dialog .record-list__time-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.35rem;
+}
+
+.record-dialog .record-list__tools,
+.record-dialog .record-list__editor {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.record-dialog .record-list__picker {
+    width: 6.6rem;
+}
+
+.record-dialog .record-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 1px solid var(--ios-hairline);
+    border-radius: 0.5rem;
+    background-color: var(--ios-srf-solid);
+    color: var(--ios-text-2);
+    cursor: pointer;
+    transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.record-dialog .record-icon:hover:not(:disabled) {
+    border-color: var(--ios-tint-line);
+    color: var(--ios-tint-strong);
+}
+
+.record-dialog .record-icon:disabled {
+    opacity: 0.5;
+    cursor: progress;
+}
+
+.record-dialog .record-icon--confirm {
+    border-color: transparent;
+    background-color: var(--ios-accent, #4f46e5);
+    color: #fff;
+}
+
+.record-dialog .record-icon--confirm:hover:not(:disabled) {
+    color: #fff;
+    filter: brightness(1.05);
+}
+
+.record-dialog .record-icon--danger:hover:not(:disabled) {
+    border-color: #fecaca;
+    color: #b91c1c;
 }
 
 .record-dialog .record-list__time--empty {

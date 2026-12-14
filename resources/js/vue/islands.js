@@ -7,7 +7,6 @@ import 'element-plus/theme-chalk/dark/css-vars.css';
 
 import ModulePlaceholder from './ModulePlaceholder.vue';
 import AttendanceClock from './attendance/AttendanceClock.vue';
-import AbsenceTrend from './dashboard/AbsenceTrend.vue';
 import ElementField from './fields/ElementField.vue';
 import HolidaysModule from './holidays/HolidaysModule.vue';
 import PeriodDetail from './incidents/PeriodDetail.vue';
@@ -18,7 +17,6 @@ import SchedulesModule from './schedules/SchedulesModule.vue';
 import UsersModule from './users/UsersModule.vue';
 
 const components = {
-    'absence-trend': AbsenceTrend,
     'module-placeholder': ModulePlaceholder,
     'attendance-clock': AttendanceClock,
     'el-field': ElementField,

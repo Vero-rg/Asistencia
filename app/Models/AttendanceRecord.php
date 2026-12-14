@@ -13,6 +13,8 @@ class AttendanceRecord extends Model
 
     public const STATUS_LATE = 'late';
 
+    public const STATUS_INCOMPLETE = 'incomplete';
+
     public const STATUS_ABSENT = 'absent';
 
     public const STATUS_REST = 'rest';
@@ -68,20 +70,40 @@ class AttendanceRecord extends Model
     }
 
     /**
+     * Attendance events of the day keyed by column name, with their labels.
+     *
+     * @return array<string, string>
+     */
+    public static function punchLabels(): array
+    {
+        return [
+            'check_in' => 'Entrada',
+            'meal_out' => 'Salida a comer',
+            'meal_in' => 'Entrada de comida',
+            'check_out' => 'Salida de jornada',
+        ];
+    }
+
+    /**
+     * Forget the captured location of an attendance event.
+     */
+    public function clearLocation(string $event): void
+    {
+        $locations = $this->locations ?? [];
+
+        unset($locations[$event]);
+
+        $this->locations = $locations === [] ? null : $locations;
+    }
+
+    /**
      * Attendance events of the day with their time and captured location.
      *
      * @return array<int, array<string, mixed>>
      */
     public function punches(): array
     {
-        $labels = [
-            'check_in' => 'Entrada',
-            'meal_out' => 'Salida a comer',
-            'meal_in' => 'Entrada de comida',
-            'check_out' => 'Salida de jornada',
-        ];
-
-        return collect($labels)
+        return collect(self::punchLabels())
             ->map(fn (string $label, string $event): array => [
                 'key' => $event,
                 'label' => $label,
@@ -112,6 +134,7 @@ class AttendanceRecord extends Model
         return [
             self::STATUS_PRESENT => 'Presente',
             self::STATUS_LATE => 'Retardo',
+            self::STATUS_INCOMPLETE => 'Sin entrada',
             self::STATUS_ABSENT => 'Falta',
             self::STATUS_REST => 'Descanso',
             self::STATUS_HOLIDAY => 'Día festivo',
@@ -157,12 +180,30 @@ class AttendanceRecord extends Model
 
     /**
      * Status derived from the check-in time and the configured tolerance.
+     *
+     * A record with punches left but no check-in can no longer be "presente":
+     * it is flagged as incomplete until an entrada is captured again.
      */
     public function derivedStatus(?ScheduleDay $day, int $toleranceMinutes): string
     {
+        if (blank($this->check_in)) {
+            return self::STATUS_INCOMPLETE;
+        }
+
         return $this->lateExceedsFor($day, $toleranceMinutes)
             ? self::STATUS_LATE
             : self::STATUS_PRESENT;
+    }
+
+    /**
+     * Whether the record still holds at least one punch of the day.
+     */
+    public function hasPunches(): bool
+    {
+        return filled($this->check_in)
+            || filled($this->meal_out)
+            || filled($this->meal_in)
+            || filled($this->check_out);
     }
 
     /**

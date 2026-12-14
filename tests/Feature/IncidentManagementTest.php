@@ -30,7 +30,7 @@ class IncidentManagementTest extends TestCase
         $this->withoutVite();
         Carbon::setTestNow(Carbon::parse('2026-12-04 10:00:00'));
 
-        $this->admin = User::factory()->create([
+        $this->admin = User::factory()->admin()->create([
             'status' => User::STATUS_ACTIVE,
             'has_system_access' => true,
         ]);
@@ -1095,5 +1095,88 @@ class IncidentManagementTest extends TestCase
         $response->assertOk();
         $this->assertSame(['Incapacidad general'], $response->json('removed_incidents'));
         $this->assertDatabaseCount('incidents', 0);
+    }
+    public function test_a_single_punch_can_be_added_edited_and_removed(): void
+    {
+        $this->giveEmployeeTheMorningSchedule();
+
+        $this->postJson(route('incidents.attendance.punch.store'), [
+            'user_id' => $this->employee->id,
+            'date' => '2026-12-04',
+            'event' => 'check_in',
+            'time' => '08:05',
+        ])->assertCreated()
+            ->assertJsonPath('record.check_in', '08:05')
+            ->assertJsonPath('record.status', AttendanceRecord::STATUS_PRESENT)
+            ->assertJsonPath('record.status_label', 'Presente');
+
+        $record = AttendanceRecord::firstOrFail();
+
+        $this->putJson(route('incidents.attendance.punch.update', $record), [
+            'event' => 'check_in',
+            'time' => '08:30',
+        ])->assertOk()
+            ->assertJsonPath('record.check_in', '08:30')
+            ->assertJsonPath('record.status', AttendanceRecord::STATUS_LATE)
+            ->assertJsonPath('record.status_label', 'Retardo');
+
+        $this->postJson(route('incidents.attendance.punch.store'), [
+            'user_id' => $this->employee->id,
+            'date' => '2026-12-04',
+            'event' => 'check_out',
+            'time' => '17:00',
+        ])->assertCreated()->assertJsonPath('record.check_out', '17:00');
+
+        $this->deleteJson(route('incidents.attendance.punch.destroy', [
+            'record' => $record,
+            'event' => 'check_out',
+        ]))->assertOk()->assertJsonPath('record.check_out', null);
+
+        $this->assertSame('08:30', $record->refresh()->checkInLabel());
+    }
+
+    public function test_removing_the_check_in_leaves_the_day_without_a_present_status(): void
+    {
+        $this->giveEmployeeTheMorningSchedule();
+
+        $record = AttendanceRecord::create($this->attendancePayload([
+            'date' => '2026-12-04',
+            'check_in' => '08:00',
+            'check_out' => '17:00',
+            'status' => AttendanceRecord::STATUS_PRESENT,
+        ]));
+
+        $this->deleteJson(route('incidents.attendance.punch.destroy', [
+            'record' => $record,
+            'event' => 'check_in',
+        ]))->assertOk()
+            ->assertJsonPath('record.check_in', null)
+            ->assertJsonPath('record.check_out', '17:00')
+            ->assertJsonPath('record.status', AttendanceRecord::STATUS_INCOMPLETE)
+            ->assertJsonPath('record.status_label', 'Sin entrada');
+
+        $this->assertDatabaseHas('attendance_records', [
+            'id' => $record->id,
+            'status' => AttendanceRecord::STATUS_INCOMPLETE,
+        ]);
+    }
+
+    public function test_removing_the_last_punch_deletes_the_day(): void
+    {
+        $this->giveEmployeeTheMorningSchedule();
+
+        $record = AttendanceRecord::create($this->attendancePayload([
+            'date' => '2026-12-04',
+            'check_in' => '08:00',
+            'check_out' => null,
+            'status' => AttendanceRecord::STATUS_PRESENT,
+        ]));
+
+        $this->deleteJson(route('incidents.attendance.punch.destroy', [
+            'record' => $record,
+            'event' => 'check_in',
+        ]))->assertOk()->assertJsonPath('deleted_id', $record->id);
+
+        $this->assertDatabaseMissing('attendance_records', ['id' => $record->id]);
     }
 }

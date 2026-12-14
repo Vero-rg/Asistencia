@@ -8,32 +8,36 @@
             </a>
 
             <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                <a
-                    href="{{ $detail['edit_url'] }}"
-                    class="ios-button ios-button--primary flex-1 sm:flex-none"
-                >
-                    <x-icon name="pencil" class="size-4 shrink-0" />
-                    <span class="sm:hidden">{{ __('Editar') }}</span>
-                    <span class="hidden sm:inline">{{ __('Editar usuario') }}</span>
-                </a>
-
-                @unless ($detail['is_self'])
-                    <form
-                        method="POST"
-                        action="{{ $detail['delete_url'] }}"
-                        class="min-w-0 flex-1 sm:flex-none"
-                        onsubmit="return confirm(@js(__('Se eliminará la cuenta de :name. Esta acción no se puede deshacer.', ['name' => $user->name])));"
+                @if (auth()->user()?->hasPermission('users.edit'))
+                    <a
+                        href="{{ $detail['edit_url'] }}"
+                        class="ios-button ios-button--primary flex-1 sm:flex-none"
                     >
-                        @csrf
-                        @method('DELETE')
+                        <x-icon name="pencil" class="size-4 shrink-0" />
+                        <span class="sm:hidden">{{ __('Editar') }}</span>
+                        <span class="hidden sm:inline">{{ __('Editar usuario') }}</span>
+                    </a>
+                @endif
 
-                        <button type="submit" class="ios-button ios-button--danger w-full">
-                            <x-icon name="trash" class="size-4 shrink-0" />
-                            <span class="sm:hidden">{{ __('Eliminar') }}</span>
-                            <span class="hidden sm:inline">{{ __('Eliminar usuario') }}</span>
-                        </button>
-                    </form>
-                @endunless
+                @if (auth()->user()?->hasPermission('users.delete'))
+                    @unless ($detail['is_self'])
+                        <form
+                            method="POST"
+                            action="{{ $detail['delete_url'] }}"
+                            class="min-w-0 flex-1 sm:flex-none"
+                            onsubmit="return confirm(@js(__('Se eliminará la cuenta de :name. Esta acción no se puede deshacer.', ['name' => $user->name])));"
+                        >
+                            @csrf
+                            @method('DELETE')
+
+                            <button type="submit" class="ios-button ios-button--danger w-full">
+                                <x-icon name="trash" class="size-4 shrink-0" />
+                                <span class="sm:hidden">{{ __('Eliminar') }}</span>
+                                <span class="hidden sm:inline">{{ __('Eliminar usuario') }}</span>
+                            </button>
+                        </form>
+                    @endunless
+                @endif
             </div>
         </div>
 

@@ -32,6 +32,7 @@
         {{-- Tres accesos directos: ocupan todo el ancho disponible. --}}
         <div class="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
             {{-- Usuarios: abre el listado filtrado en activos. --}}
+            @if (auth()->user()?->hasPermission('users.view'))
             <a
                 href="{{ route('users.index', ['estatus' => 'active']) }}"
                 class="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md focus-visible:ring-2 focus-visible:ring-slate-900/15 focus-visible:outline-none sm:rounded-3xl sm:p-5"
@@ -61,8 +62,10 @@
                     {{ __(':access con acceso', ['access' => $stats['withAccess']]) }}
                 </p>
             </a>
+            @endif
 
             {{-- Asistencias: abre las incidencias del periodo de nómina actual. --}}
+            @if (auth()->user()?->hasPermission('incidents.view'))
             <a
                 href="{{ route('incidents.period', ['start' => $period['start'], 'end' => $period['end']]) }}"
                 class="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md focus-visible:ring-2 focus-visible:ring-slate-900/15 focus-visible:outline-none sm:rounded-3xl sm:p-5"
@@ -95,8 +98,10 @@
                     {{ __(':late retardos', ['late' => $attendanceToday['late']]) }}
                 </p>
             </a>
+            @endif
 
             {{-- Feriado: abre el calendario de días festivos. --}}
+            @if (auth()->user()?->hasPermission('holidays.view'))
             <a
                 href="{{ route('holidays.index') }}"
                 class="group flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300 hover:shadow-md focus-visible:ring-2 focus-visible:ring-slate-900/15 focus-visible:outline-none sm:rounded-3xl sm:p-5"
@@ -141,16 +146,8 @@
                     @endif
                 </p>
             </a>
+            @endif
         </div>
-
-        {{-- Tendencia de faltas: línea de los últimos días, totales por tipo e índice de ausentismo. --}}
-        <x-vue-island
-            component="absence-trend"
-            :props="[
-                'days' => $absenceTrend['days'],
-                'activeUsers' => $absenceTrend['active_users'],
-            ]"
-        />
     </div>
 </x-layouts.app>
 

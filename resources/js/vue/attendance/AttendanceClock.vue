@@ -241,16 +241,35 @@ async function register(event) {
     }
 }
 
+/**
+ * Relee el estado del día cuando la pestaña vuelve a estar visible: si en
+ * incidencias se editaron o borraron registros de hoy, el botón se actualiza.
+ */
+function refreshFromServer() {
+    if (document.hidden || saving.value) {
+        return;
+    }
+
+    loadState(true);
+}
+
 onMounted(() => {
     loadState(true);
 
     ticker = window.setInterval(() => {
         now.value = new Date();
     }, 1000);
+
+    document.addEventListener('visibilitychange', refreshFromServer);
+    window.addEventListener('focus', refreshFromServer);
+    window.addEventListener('attendance:changed', refreshFromServer);
 });
 
 onBeforeUnmount(() => {
     window.clearInterval(ticker);
+    document.removeEventListener('visibilitychange', refreshFromServer);
+    window.removeEventListener('focus', refreshFromServer);
+    window.removeEventListener('attendance:changed', refreshFromServer);
 });
 </script>
 

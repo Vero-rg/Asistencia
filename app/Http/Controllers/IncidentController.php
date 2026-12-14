@@ -350,6 +350,11 @@ class IncidentController extends Controller
                 'incidentStore' => route('incidents.store'),
                 'incidentCheck' => route('incidents.day'),
                 'attendanceStore' => route('incidents.attendance.store'),
+                'attendancePunchStore' => route('incidents.attendance.punch.store'),
+            ],
+            'can' => [
+                'manage' => (bool) auth()->user()?->hasPermission('incidents.manage'),
+                'delete' => (bool) auth()->user()?->hasPermission('incidents.delete'),
             ],
         ];
     }
@@ -751,6 +756,168 @@ class IncidentController extends Controller
     }
 
     /**
+     * Register a single punch (entrada, comida o salida) of a day.
+     *
+     * The record of the day is created when it does not exist yet, so a punch
+     * can be captured without opening the full attendance form.
+     */
+    public function storePunch(Request $request, SyncIncidentDay $syncDay): JsonResponse
+    {
+        $validated = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'event' => ['required', Rule::in(array_keys(AttendanceRecord::punchLabels()))],
+            'time' => ['required', 'date_format:H:i'],
+        ], [
+            'user_id.required' => 'Selecciona al empleado.',
+            'user_id.exists' => 'El empleado seleccionado no existe.',
+            'date.required' => 'Selecciona la fecha del registro.',
+            'date.date_format' => 'La fecha del registro no es válida.',
+            'event.required' => 'Selecciona el tipo de registro.',
+            'event.in' => 'El tipo de registro no es válido.',
+            'time.required' => 'Indica la hora del registro.',
+            'time.date_format' => 'La hora del registro debe tener el formato HH:MM.',
+        ]);
+
+        $event = (string) $validated['event'];
+        $label = AttendanceRecord::punchLabels()[$event];
+        $settings = PayrollSetting::current();
+
+        $record = AttendanceRecord::query()
+            ->where('user_id', $validated['user_id'])
+            ->whereDate('date', $validated['date'])
+            ->first();
+
+        if (filled($record?->{$event})) {
+            return response()->json([
+                'message' => 'Ese día ya tiene registrada la '.mb_strtolower($label).'. Edítala en lugar de agregarla.',
+            ], 422);
+        }
+
+        $record ??= new AttendanceRecord([
+            'user_id' => $validated['user_id'],
+            'date' => $validated['date'],
+        ]);
+
+        $record->{$event} = $validated['time'];
+        $this->syncRecordStatus($record, $settings);
+        $record->save();
+
+        $removedIncidents = $event === 'check_in'
+            ? $syncDay->forAttendance((int) $validated['user_id'], (string) $validated['date'])
+            : [];
+
+        $record->load(['user.schedule.days']);
+
+        return response()->json([
+            'message' => 'Registro de '.mb_strtolower($label).' agregado.'.$this->removedIncidentsMessage($removedIncidents),
+            'removed_incidents' => $removedIncidents,
+            'record' => $this->presentAttendance($record, $settings),
+        ], 201);
+    }
+
+    /**
+     * Correct the time of a single punch of the day.
+     */
+    public function updatePunch(Request $request, AttendanceRecord $record): JsonResponse
+    {
+        $validated = $request->validate([
+            'event' => ['required', Rule::in(array_keys(AttendanceRecord::punchLabels()))],
+            'time' => ['required', 'date_format:H:i'],
+        ], [
+            'event.required' => 'Selecciona el tipo de registro.',
+            'event.in' => 'El tipo de registro no es válido.',
+            'time.required' => 'Indica la hora del registro.',
+            'time.date_format' => 'La hora del registro debe tener el formato HH:MM.',
+        ]);
+
+        $event = (string) $validated['event'];
+        $label = AttendanceRecord::punchLabels()[$event];
+
+        if (blank($record->{$event})) {
+            return response()->json([
+                'message' => 'Ese día no tiene registrada la '.mb_strtolower($label).'.',
+            ], 422);
+        }
+
+        $settings = PayrollSetting::current();
+
+        // Si la entrada se corrige, el retardo quitado a mano deja de aplicar.
+        if ($event === 'check_in' && $record->checkInLabel() !== $validated['time']) {
+            $record->late_waived = false;
+        }
+
+        $record->{$event} = $validated['time'];
+        $this->syncRecordStatus($record, $settings);
+        $record->save();
+        $record->load(['user.schedule.days']);
+
+        return response()->json([
+            'message' => 'Registro de '.mb_strtolower($label).' actualizado.',
+            'record' => $this->presentAttendance($record, $settings),
+        ]);
+    }
+
+    /**
+     * Remove a single punch of the day.
+     *
+     * When the last punch goes away the record is deleted too, so no stale
+     * «presente» status is left behind for the day.
+     */
+    public function destroyPunch(AttendanceRecord $record, string $event): JsonResponse
+    {
+        if (! array_key_exists($event, AttendanceRecord::punchLabels())) {
+            return response()->json(['message' => 'El tipo de registro no es válido.'], 422);
+        }
+
+        $label = AttendanceRecord::punchLabels()[$event];
+
+        if (blank($record->{$event})) {
+            return response()->json([
+                'message' => 'Ese día no tiene registrada la '.mb_strtolower($label).'.',
+            ], 422);
+        }
+
+        $settings = PayrollSetting::current();
+
+        $record->{$event} = null;
+        $record->clearLocation($event);
+
+        if ($event === 'check_in') {
+            $record->late_waived = false;
+        }
+
+        if (! $record->hasPunches()) {
+            $record->delete();
+
+            return response()->json([
+                'message' => 'Se eliminó el último registro de ese día.',
+                'deleted_id' => $record->id,
+            ]);
+        }
+
+        $this->syncRecordStatus($record, $settings);
+        $record->save();
+        $record->load(['user.schedule.days']);
+
+        return response()->json([
+            'message' => 'Registro de '.mb_strtolower($label).' eliminado.',
+            'record' => $this->presentAttendance($record, $settings),
+        ]);
+    }
+
+    /**
+     * Recompute the stored status from the punches left on the record.
+     */
+    protected function syncRecordStatus(AttendanceRecord $record, PayrollSetting $settings): void
+    {
+        $user = $record->relationLoaded('user') ? $record->user : User::find($record->user_id);
+        $day = $record->date ? $user?->scheduleDayFor($record->date) : null;
+
+        $record->status = $record->derivedStatus($day, $settings->toleranceMinutes());
+    }
+
+    /**
      * Incidents, attendance, settings and periods around the current payroll window.
      *
      * @return array<string, mixed>
@@ -941,7 +1108,17 @@ class IncidentController extends Controller
             'status' => $record->status,
             'status_label' => $record->statusLabel(),
             'notes' => $record->notes,
-            'punches' => $record->punches(),
+            'punches' => collect($record->punches())
+                ->map(fn (array $punch) => [
+                    ...$punch,
+                    'update_url' => route('incidents.attendance.punch.update', $record),
+                    'delete_url' => route('incidents.attendance.punch.destroy', [
+                        'record' => $record,
+                        'event' => $punch['key'],
+                    ]),
+                ])
+                ->values()
+                ->all(),
             'update_url' => route('incidents.attendance.update', $record),
             'delete_url' => route('incidents.attendance.destroy', $record),
             'late_url' => route('incidents.attendance.late', $record),

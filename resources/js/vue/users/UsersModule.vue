@@ -35,7 +35,16 @@ const props = defineProps({
         type: String,
         default: '',
     },
+    /**
+     * Permisos del usuario para las acciones del módulo.
+     */
+    can: {
+        type: Object,
+        default: () => ({ create: true, edit: true, delete: true }),
+    },
 });
+
+const hasRowActions = computed(() => Boolean(props.can.edit || props.can.delete));
 
 const rows = ref([...props.users]);
 const search = ref('');
@@ -344,7 +353,7 @@ async function confirmDelete(user) {
                     </el-select>
                 </div>
 
-                <div class="toolbar__actions">
+                <div v-if="can.create" class="toolbar__actions">
                     <el-button type="primary" :icon="Plus" @click="openCreate">Nuevo usuario</el-button>
                 </div>
             </div>
@@ -459,7 +468,7 @@ async function confirmDelete(user) {
                         </p>
                     </div>
 
-                    <div class="employee-row__actions" @click.stop @keydown.stop>
+                    <div v-if="hasRowActions" class="employee-row__actions" @click.stop @keydown.stop>
                         <el-dropdown
                             trigger="click"
                             placement="bottom-end"
@@ -480,10 +489,11 @@ async function confirmDelete(user) {
                                     <el-dropdown-item command="view" :icon="View">
                                         Ver ficha
                                     </el-dropdown-item>
-                                    <el-dropdown-item command="edit" :icon="EditPen">
+                                    <el-dropdown-item v-if="can.edit" command="edit" :icon="EditPen">
                                         Editar
                                     </el-dropdown-item>
                                     <el-dropdown-item
+                                        v-if="can.delete"
                                         command="delete"
                                         :icon="Delete"
                                         divided

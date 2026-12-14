@@ -23,7 +23,7 @@
     $values = [
         'name' => old('name', $editing ? $user->name : ''),
         'employee_number' => old('employee_number', $editing ? $user->employee_number : ''),
-        'hire_date' => old('hire_date', $editing ? $user->hire_date?->toDateString() : ''),
+        'hire_date' => old('hire_date', $editing ? $user->hire_date?->toDateString() : now()->toDateString()),
         'position' => old('position', $editing ? $user->position : ''),
         'schedule_id' => old('schedule_id', $editing ? $user->schedule_id : ''),
         'email' => old('email', $editing ? $user->email : ''),
@@ -190,9 +190,11 @@
                             id="employee_number"
                             name="employee_number"
                             type="text"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
                             value="{{ $values['employee_number'] }}"
                             maxlength="30"
-                            placeholder="Ej. EMP-0001"
+                            placeholder="Ej. 0001"
                             class="ios-field"
                             required
                         >
@@ -400,7 +402,7 @@
                                     {{ $values['position'] ?: __('Puesto') }}
                                 </p>
                                 <p class="mt-0.5 text-[0.68rem] text-primary-300/80">
-                                    #<span data-preview-number>{{ $values['employee_number'] ?: 'EMP-0000' }}</span>
+                                    #<span data-preview-number>{{ $values['employee_number'] ?: '0000' }}</span>
                                 </p>
                             </div>
                         </div>
@@ -592,7 +594,7 @@
 
                 setText('[data-preview-name]', name || 'Nombre del empleado');
                 setText('[data-preview-position]', position || 'Puesto');
-                setText('[data-preview-number]', number || 'EMP-0000');
+                setText('[data-preview-number]', number || '0000');
                 setText('[data-preview-schedule]', labelOf(scheduleField) || 'Sin horario');
                 setText('[data-preview-role]', hasAccess ? labelOf(roleField) || 'Sin rol' : 'Sin acceso');
                 setText('[data-preview-status]', statusField && statusField.value === 'inactive' ? 'Inactivo' : 'Activo');
@@ -603,6 +605,18 @@
                     });
                 }
             };
+
+            const employeeNumberField = fieldByName('employee_number');
+
+            if (employeeNumberField) {
+                employeeNumberField.addEventListener('input', () => {
+                    const digits = employeeNumberField.value.replace(/\D+/g, '');
+
+                    if (digits !== employeeNumberField.value) {
+                        employeeNumberField.value = digits;
+                    }
+                });
+            }
 
             if (accessInput) {
                 accessInput.addEventListener('change', () => {

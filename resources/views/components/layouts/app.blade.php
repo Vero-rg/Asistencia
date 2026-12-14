@@ -3,7 +3,7 @@
 @php
     $user ??= auth()->user();
 
-    $navigation = [
+    $navigation = collect([
         [
             'label' => null,
             'items' => [
@@ -13,11 +13,38 @@
         [
             'label' => 'Administración',
             'items' => [
-                ['label' => 'Usuarios', 'route' => 'users.index', 'match' => 'users.*', 'icon' => 'users'],
-                ['label' => 'Incidencias', 'route' => 'incidents.index', 'match' => 'incidents.*', 'icon' => 'incidents'],
-                ['label' => 'Horarios de personal', 'route' => 'schedules.index', 'match' => 'schedules.*', 'icon' => 'calendar-clock'],
-                ['label' => 'Días festivos', 'route' => 'holidays.index', 'match' => 'holidays.*', 'icon' => 'flag'],
-                ['label' => 'Roles y permisos', 'route' => 'roles.index', 'match' => 'roles.*', 'icon' => 'shield'],
+                ['label' => 'Usuarios', 'route' => 'users.index', 'match' => 'users.*', 'icon' => 'users', 'permission' => 'users.view'],
+                ['label' => 'Incidencias', 'route' => 'incidents.index', 'match' => 'incidents.*', 'icon' => 'incidents', 'permission' => 'incidents.view'],
+                [
+                    'label' => 'Configuraciones',
+                    'route' => 'settings.index',
+                    'match' => ['settings.*', 'schedules.*', 'holidays.*', 'roles.*'],
+                    'icon' => 'settings',
+                    'permissions' => ['schedules.view', 'holidays.view', 'roles.view'],
+                    'children' => [
+                        [
+                            'label' => 'Horarios de personal',
+                            'route' => 'settings.schedules',
+                            'match' => ['settings.schedules', 'schedules.*'],
+                            'icon' => 'calendar-clock',
+                            'permission' => 'schedules.view',
+                        ],
+                        [
+                            'label' => 'Días festivos',
+                            'route' => 'settings.holidays',
+                            'match' => ['settings.holidays', 'holidays.*'],
+                            'icon' => 'flag',
+                            'permission' => 'holidays.view',
+                        ],
+                        [
+                            'label' => 'Roles y permisos',
+                            'route' => 'settings.roles',
+                            'match' => ['settings.roles', 'roles.*'],
+                            'icon' => 'shield',
+                            'permission' => 'roles.view',
+                        ],
+                    ],
+                ],
                 [
                     'label' => 'Kiosco de asistencia',
                     'route' => 'kiosk.index',
@@ -27,7 +54,39 @@
                 ],
             ],
         ],
-    ];
+    ])
+        ->map(function (array $group) use ($user): array {
+            $canSee = function (array $item) use ($user): bool {
+                $requirements = array_values(array_filter([
+                    $item['permission'] ?? null,
+                    ...($item['permissions'] ?? []),
+                ]));
+
+                return $requirements === []
+                    || collect($requirements)->contains(
+                        fn (string $permission): bool => (bool) $user?->hasPermission($permission),
+                    );
+            };
+
+            $group['items'] = array_values(array_filter($group['items'], $canSee));
+
+            $group['items'] = array_map(function (array $item) use ($canSee): array {
+                if (isset($item['children'])) {
+                    $item['children'] = array_values(array_filter($item['children'], $canSee));
+
+                    if ($item['children'] === []) {
+                        unset($item['children']);
+                    }
+                }
+
+                return $item;
+            }, $group['items']);
+
+            return $group;
+        })
+        ->reject(fn (array $group): bool => $group['items'] === [])
+        ->values()
+        ->all();
 
     $roleLabel = $user?->role?->name ?? 'Sin rol asignado';
     $todayLabel = now()->locale('es')->translatedFormat('l j \d\e F');

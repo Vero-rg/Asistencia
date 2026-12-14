@@ -24,14 +24,8 @@
                     <x-nav-link href="{{ route('incidents.index') }}" :active="request()->routeIs('incidents.*')">
                         Incidencias
                     </x-nav-link>
-                    <x-nav-link href="{{ route('schedules.index') }}" :active="request()->routeIs('schedules.*')">
-                        Horarios
-                    </x-nav-link>
-                    <x-nav-link href="{{ route('holidays.index') }}" :active="request()->routeIs('holidays.*')">
-                        Días festivos
-                    </x-nav-link>
-                    <x-nav-link href="{{ route('roles.index') }}" :active="request()->routeIs('roles.*')">
-                        Roles y permisos
+                    <x-nav-link href="{{ route('settings.index') }}" :active="request()->routeIs('settings.*', 'schedules.*', 'holidays.*', 'roles.*')">
+                        Configuraciones
                     </x-nav-link>
                 </div>
             </div>
@@ -104,14 +98,8 @@
             <x-responsive-nav-link href="{{ route('incidents.index') }}" :active="request()->routeIs('incidents.*')">
                 Incidencias
             </x-responsive-nav-link>
-            <x-responsive-nav-link href="{{ route('schedules.index') }}" :active="request()->routeIs('schedules.*')">
-                Horarios
-            </x-responsive-nav-link>
-            <x-responsive-nav-link href="{{ route('holidays.index') }}" :active="request()->routeIs('holidays.*')">
-                Días festivos
-            </x-responsive-nav-link>
-            <x-responsive-nav-link href="{{ route('roles.index') }}" :active="request()->routeIs('roles.*')">
-                Roles y permisos
+            <x-responsive-nav-link href="{{ route('settings.index') }}" :active="request()->routeIs('settings.*', 'schedules.*', 'holidays.*', 'roles.*')">
+                Configuraciones
             </x-responsive-nav-link>
         </div>
 

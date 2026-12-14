@@ -40,7 +40,7 @@ class UserManagementTest extends TestCase
     {
         return array_merge([
             'name' => 'Ana López',
-            'employee_number' => 'EMP-100',
+            'employee_number' => '100',
             'hire_date' => '2026-01-15',
             'position' => 'Analista',
             'schedule_id' => $this->schedule->id,
@@ -53,7 +53,7 @@ class UserManagementTest extends TestCase
 
     protected function actingAsAdministrator(): User
     {
-        $admin = User::factory()->create([
+        $admin = User::factory()->admin()->create([
             'status' => User::STATUS_ACTIVE,
             'has_system_access' => true,
         ]);
@@ -188,7 +188,7 @@ class UserManagementTest extends TestCase
         $user = User::where('email', 'ana@asistencia.test')->firstOrFail();
 
         $this->assertSame('Ana López', $user->name);
-        $this->assertSame('EMP-100', $user->employee_number);
+        $this->assertSame('100', $user->employee_number);
         $this->assertTrue($user->has_system_access);
         $this->assertSame($this->role->id, $user->role_id);
         $this->assertSame($this->schedule->id, $user->schedule_id);
@@ -208,7 +208,7 @@ class UserManagementTest extends TestCase
 
         $response->assertCreated()->assertJsonPath('generated_password', null);
 
-        $user = User::where('employee_number', 'EMP-100')->firstOrFail();
+        $user = User::where('employee_number', '100')->firstOrFail();
 
         $this->assertFalse($user->has_system_access);
         $this->assertNull($user->email);
@@ -247,7 +247,7 @@ class UserManagementTest extends TestCase
         $this->actingAsAdministrator();
 
         User::factory()->create([
-            'employee_number' => 'EMP-100',
+            'employee_number' => '100',
             'email' => 'ana@asistencia.test',
         ]);
 
@@ -262,7 +262,7 @@ class UserManagementTest extends TestCase
 
         $user = User::factory()->create([
             'name' => 'Luis Pérez',
-            'employee_number' => 'EMP-200',
+            'employee_number' => '200',
             'hire_date' => '2025-05-01',
             'position' => 'Auxiliar',
             'schedule_id' => $this->schedule->id,
@@ -276,7 +276,7 @@ class UserManagementTest extends TestCase
 
         $response = $this->putJson(route('users.update', $user), $this->payload([
             'name' => 'Luis Pérez Actualizado',
-            'employee_number' => 'EMP-201',
+            'employee_number' => '201',
             'position' => 'Coordinador',
             'email' => 'luis@asistencia.test',
             'status' => User::STATUS_INACTIVE,
@@ -287,7 +287,7 @@ class UserManagementTest extends TestCase
         $user->refresh();
 
         $this->assertSame('Luis Pérez Actualizado', $user->name);
-        $this->assertSame('EMP-201', $user->employee_number);
+        $this->assertSame('201', $user->employee_number);
         $this->assertSame('Coordinador', $user->position);
         $this->assertSame(User::STATUS_INACTIVE, $user->status);
         $this->assertSame($originalPassword, $user->password);
@@ -299,7 +299,7 @@ class UserManagementTest extends TestCase
 
         $user = User::factory()->create([
             'name' => 'Luis Pérez',
-            'employee_number' => 'EMP-205',
+            'employee_number' => '205',
             'hire_date' => '2025-05-01',
             'position' => 'Auxiliar',
             'schedule_id' => $this->schedule->id,
@@ -312,7 +312,7 @@ class UserManagementTest extends TestCase
         $originalPassword = $user->password;
 
         $this->put(route('users.update', $user), $this->payload([
-            'employee_number' => 'EMP-205',
+            'employee_number' => '205',
             'email' => 'luis@asistencia.test',
             'password' => 'nuevaClave123',
         ]))->assertRedirect(route('users.show', $user));
@@ -328,7 +328,7 @@ class UserManagementTest extends TestCase
         $this->actingAsAdministrator();
 
         $user = User::factory()->create([
-            'employee_number' => 'EMP-206',
+            'employee_number' => '206',
             'hire_date' => '2025-05-01',
             'position' => 'Auxiliar',
             'schedule_id' => $this->schedule->id,
@@ -339,7 +339,7 @@ class UserManagementTest extends TestCase
         ]);
 
         $this->putJson(route('users.update', $user), $this->payload([
-            'employee_number' => 'EMP-206',
+            'employee_number' => '206',
             'email' => 'corta@asistencia.test',
             'password' => 'corta',
         ]))
@@ -352,7 +352,7 @@ class UserManagementTest extends TestCase
         $this->actingAsAdministrator();
 
         $user = User::factory()->create([
-            'employee_number' => 'EMP-300',
+            'employee_number' => '300',
             'hire_date' => '2025-02-01',
             'position' => 'Operativo',
             'schedule_id' => $this->schedule->id,
@@ -364,7 +364,7 @@ class UserManagementTest extends TestCase
         ]);
 
         $response = $this->putJson(route('users.update', $user), $this->payload([
-            'employee_number' => 'EMP-300',
+            'employee_number' => '300',
             'email' => 'operativo@asistencia.test',
         ]));
 
@@ -387,7 +387,7 @@ class UserManagementTest extends TestCase
         $this->actingAsAdministrator();
 
         $user = User::factory()->create([
-            'employee_number' => 'EMP-400',
+            'employee_number' => '400',
             'hire_date' => '2025-02-01',
             'position' => 'Operativo',
             'schedule_id' => $this->schedule->id,
@@ -398,7 +398,7 @@ class UserManagementTest extends TestCase
         ]);
 
         $this->putJson(route('users.update', $user), $this->payload([
-            'employee_number' => 'EMP-400',
+            'employee_number' => '400',
             'has_system_access' => false,
         ]))->assertOk();
 
@@ -415,7 +415,7 @@ class UserManagementTest extends TestCase
         $admin = $this->actingAsAdministrator();
 
         $this->putJson(route('users.update', $admin), $this->payload([
-            'employee_number' => 'ADMIN-X',
+            'employee_number' => '9999',
             'email' => $admin->email,
             'has_system_access' => false,
         ]))
@@ -457,7 +457,7 @@ class UserManagementTest extends TestCase
 
         $response->assertCreated();
 
-        $user = User::where('employee_number', 'EMP-100')->firstOrFail();
+        $user = User::where('employee_number', '100')->firstOrFail();
 
         $this->assertNotNull($user->photo_path);
         Storage::disk('public')->assertExists($user->photo_path);
@@ -551,7 +551,7 @@ class UserManagementTest extends TestCase
 
         $user = User::factory()->create([
             'name' => 'Luis Pérez',
-            'employee_number' => 'EMP-200',
+            'employee_number' => '200',
             'hire_date' => '2025-05-01',
             'position' => 'Auxiliar',
             'schedule_id' => $this->schedule->id,
@@ -564,7 +564,7 @@ class UserManagementTest extends TestCase
 
         $response = $this->put(route('users.update', $user), $this->payload([
             'name' => 'Luis Pérez Actualizado',
-            'employee_number' => 'EMP-200',
+            'employee_number' => '200',
             'email' => 'luis@asistencia.test',
         ]));
 
@@ -657,5 +657,30 @@ class UserManagementTest extends TestCase
         ])->assertSessionHasErrors('email');
 
         $this->assertGuest();
+    }
+    public function test_employee_number_only_accepts_digits(): void
+    {
+        $this->actingAsAdministrator();
+
+        $this->postJson(route('users.store'), $this->payload(['employee_number' => 'EMP-100']))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['employee_number']);
+    }
+
+    public function test_the_create_form_proposes_today_as_hire_date(): void
+    {
+        $this->actingAsAdministrator();
+
+        $html = $this->get(route('users.create'))->assertOk()->getContent();
+
+        preg_match_all('/data-vue-component="el-field"\s+data-props="([^"]*)"/', $html, $matches);
+
+        $fields = collect($matches[1])
+            ->map(fn (string $raw) => json_decode(html_entity_decode($raw, ENT_QUOTES), associative: true));
+
+        $hireDate = $fields->firstWhere('name', 'hire_date');
+
+        $this->assertNotNull($hireDate, 'La fecha de ingreso se monta como isla de Element Plus.');
+        $this->assertSame(now()->toDateString(), $hireDate['value']);
     }
 }

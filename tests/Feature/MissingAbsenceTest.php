@@ -197,7 +197,7 @@ class MissingAbsenceTest extends TestCase
 
     public function test_registering_attendance_removes_the_automatic_absence(): void
     {
-        $admin = User::factory()->create([
+        $admin = User::factory()->admin()->create([
             'status' => User::STATUS_ACTIVE,
             'has_system_access' => true,
         ]);

@@ -45,10 +45,9 @@ class RoleSeeder extends Seeder
             ->pluck('id')
             ->all();
 
-        $employeePermissions = Permission::query()
-            ->whereIn('key', ['incidents.view', 'schedules.view', 'holidays.view'])
-            ->pluck('id')
-            ->all();
+        // El rol de empleado solo usa el reloj de asistencia; no entra a los
+        // módulos administrativos ni consulta registros de otras personas.
+        $employeePermissions = [];
 
         $created['admin']->permissions()->sync($allPermissions);
         $created['supervisor']->permissions()->sync($managerPermissions);

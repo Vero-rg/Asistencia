@@ -228,6 +228,18 @@
             <path d="m3.1 3.1 17.8 17.8" />
             @break
 
+        @case('settings')
+            <path d="M4 6h8" />
+            <path d="M18 6h2" />
+            <circle cx="15" cy="6" r="3" />
+            <path d="M4 12h2" />
+            <path d="M12 12h8" />
+            <circle cx="9" cy="12" r="3" />
+            <path d="M4 18h8" />
+            <path d="M18 18h2" />
+            <circle cx="15" cy="18" r="3" />
+            @break
+
         @default
             <path d="M3 10.5 12 3l9 7.5" />
             <path d="M5 9.5V21h14V9.5" />

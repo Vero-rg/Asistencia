@@ -36,6 +36,11 @@ class UserController extends Controller
                     ->all(),
                 'createUrl' => route('users.create'),
                 'initialStatus' => $status,
+                'can' => [
+                    'create' => $request->user()->hasPermission('users.create'),
+                    'edit' => $request->user()->hasPermission('users.edit'),
+                    'delete' => $request->user()->hasPermission('users.delete'),
+                ],
             ],
         ]);
     }
