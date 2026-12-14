@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Incidents\SyncIncidentDay;
 use App\Http\Controllers\Concerns\RegistersAttendancePunches;
 use App\Http\Requests\AttendanceClockRequest;
+use App\Models\AttendanceRecord;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,7 +29,8 @@ class AttendanceClockController extends Controller
     public function store(AttendanceClockRequest $request, SyncIncidentDay $syncDay): JsonResponse
     {
         $user = $request->user();
-        $result = $this->registerEvent($user, $request->string('event')->toString(), $syncDay);
+        $location = $this->locationFromRequest($request->validated());
+        $result = $this->registerEvent($user, $request->string('event')->toString(), $syncDay, $location);
 
         if (isset($result['error'])) {
             return response()->json(['message' => $result['error']], 422);
@@ -45,6 +47,7 @@ class AttendanceClockController extends Controller
 
         return response()->json([
             'message' => $message,
+            'location_saved' => $location !== null,
             'removed_incidents' => $result['removed_incidents'],
             ...$this->state($user),
         ]);
@@ -60,6 +63,16 @@ class AttendanceClockController extends Controller
         $now = Carbon::now();
         $record = $this->todayRecord($user->getKey());
         $day = $this->scheduleDay($user, $now);
+        $status = $record?->status;
+
+        // Un registro sin entrada (por ejemplo, tras borrar esa marca en incidencias)
+        // ya no puede seguir mostrándose como «presente».
+        if ($record && blank($record->check_in) && in_array($status, [
+            AttendanceRecord::STATUS_PRESENT,
+            AttendanceRecord::STATUS_LATE,
+        ], true)) {
+            $status = AttendanceRecord::STATUS_INCOMPLETE;
+        }
 
         return [
             'today_label' => ucfirst($now->locale('es')->translatedFormat('l j \d\e F Y')),
@@ -76,8 +89,8 @@ class AttendanceClockController extends Controller
                 'meal_out' => $record?->mealOutLabel(),
                 'meal_in' => $record?->mealInLabel(),
                 'check_out' => $record?->checkOutLabel(),
-                'status' => $record?->status,
-                'status_label' => $record?->statusLabel(),
+                'status' => $status,
+                'status_label' => $status ? (AttendanceRecord::statuses()[$status] ?? $status) : null,
             ],
             'steps' => $this->steps($record),
             'actions' => $this->availableActions($record),

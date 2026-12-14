@@ -125,6 +125,40 @@ class User extends Authenticatable
     }
 
     /**
+     * Whether the user's role grants the given permission.
+     */
+    public function hasPermission(string $permission): bool
+    {
+        $role = $this->role;
+
+        if (! $role) {
+            return false;
+        }
+
+        return $role->isAdmin() || in_array($permission, $role->permissionKeys(), true);
+    }
+
+    /**
+     * Permission keys granted to the user. The administrator role holds them all.
+     *
+     * @return array<int, string>
+     */
+    public function permissionKeys(): array
+    {
+        $role = $this->role;
+
+        if (! $role) {
+            return [];
+        }
+
+        if ($role->isAdmin()) {
+            return Permission::query()->orderBy('id')->pluck('key')->values()->all();
+        }
+
+        return $role->permissionKeys();
+    }
+
+    /**
      * Map Jetstream's profile photo attribute onto the users module column.
      */
     protected function profilePhotoPath(): Attribute

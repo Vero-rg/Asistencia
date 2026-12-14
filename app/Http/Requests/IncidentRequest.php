@@ -27,7 +27,7 @@ class IncidentRequest extends FormRequest
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'type' => ['required', Rule::in(array_keys(Incident::selectableTypes()))],
             'occurred_on' => ['required', 'date', 'after_or_equal:2000-01-01'],
-            'reason' => ['nullable', 'string', 'max:1000'],
+            'reason' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', Rule::in(array_keys(Incident::statuses()))],
         ];
     }
@@ -46,7 +46,7 @@ class IncidentRequest extends FormRequest
             'type.in' => 'El tipo de incidencia no es válido.',
             'occurred_on.required' => 'Selecciona la fecha de la incidencia.',
             'occurred_on.date' => 'La fecha de la incidencia no es válida.',
-            'reason.max' => 'El detalle no puede exceder 1000 caracteres.',
+            'reason.max' => 'El detalle no puede exceder 120 caracteres.',
             'status.in' => 'El estado de la incidencia no es válido.',
         ];
     }

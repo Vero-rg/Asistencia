@@ -83,15 +83,7 @@ class KioskController extends Controller
             ], 404);
         }
 
-        $location = isset($validated['location']['lat'], $validated['location']['lng'])
-            ? [
-                'lat' => round((float) $validated['location']['lat'], 7),
-                'lng' => round((float) $validated['location']['lng'], 7),
-                'accuracy' => isset($validated['location']['accuracy'])
-                    ? (int) round((float) $validated['location']['accuracy'])
-                    : null,
-            ]
-            : null;
+        $location = $this->locationFromRequest($validated);
 
         $result = $this->registerEvent($user, $validated['event'], $syncDay, $location);
 

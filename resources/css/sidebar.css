@@ -306,6 +306,106 @@ html.sidebar-collapsed #app-sidebar .account-trigger {
     }
 }
 
+/*
+ * Recuadro de subsecciones en modo iconos (p. ej. Configuraciones).
+ *
+ * El script lo mueve al final del <body> y lo posiciona junto al enlace que
+ * lo activa, con la misma estética que la tarjetita de cuenta.
+ */
+.sidebar-flyout {
+    position: fixed;
+    z-index: 80;
+    width: 15rem;
+    padding: 0.5rem;
+    border: 1px solid rgba(203, 213, 225, 0.14);
+    border-radius: 1rem;
+    background-color: #1b1e25;
+    color: #eceef2;
+    box-shadow:
+        0 28px 64px -28px rgba(0, 0, 0, 0.95),
+        0 12px 24px -18px rgba(0, 0, 0, 0.85);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateX(-4px) scale(0.96);
+    transform-origin: left center;
+    transition:
+        opacity 150ms ease-out,
+        transform 200ms cubic-bezier(0.22, 0.61, 0.36, 1),
+        visibility 200ms;
+}
+
+.sidebar-flyout.is-open {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+}
+
+.sidebar-flyout__eyebrow {
+    margin: 0 0 0.45rem;
+    padding-left: 0.5rem;
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #8b93a3;
+}
+
+.sidebar-flyout__items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+}
+
+.sidebar-flyout__item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 0.5rem;
+    border-radius: 0.65rem;
+    color: #dfe3ea;
+    font-size: 0.82rem;
+    font-weight: 500;
+    line-height: 1.25;
+    text-decoration: none;
+    transition: background-color 130ms ease, color 130ms ease;
+}
+
+.sidebar-flyout__item svg {
+    flex: none;
+    width: 1.05rem;
+    height: 1.05rem;
+    opacity: 0.75;
+}
+
+.sidebar-flyout__item:hover,
+.sidebar-flyout__item:focus-visible {
+    background-color: rgba(255, 255, 255, 0.07);
+    color: #fff;
+    outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sidebar-flyout {
+        transition: none;
+    }
+}
+
+/*
+ * Submenú desplegable de la navegación (Configuraciones). El chevron gira al
+ * abrir; en modo iconos la lista se oculta porque el flyout la reemplaza.
+ */
+[data-sidebar-submenu-trigger] [data-sidebar-submenu-icon] {
+    transition: transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+[data-sidebar-submenu-trigger][data-submenu-open='true'] [data-sidebar-submenu-icon] {
+    transform: rotate(180deg);
+}
+
+html.sidebar-collapsed #app-sidebar [data-sidebar-submenu] {
+    display: none;
+}
+
 /* Botón contraer/expandir: el icono gira al cambiar de estado. */
 #app-sidebar [data-sidebar-toggle-icon] {
     transition: transform 340ms cubic-bezier(0.22, 0.61, 0.36, 1);

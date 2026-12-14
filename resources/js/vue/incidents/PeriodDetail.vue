@@ -7,7 +7,9 @@ import {
     ArrowLeftBold,
     ArrowRightBold,
     Calendar,
+    Check,
     Clock,
+    Close,
     Delete,
     EditPen,
     MapLocation,
@@ -19,8 +21,8 @@ import {
     Warning,
 } from '@element-plus/icons-vue';
 
-import AttendanceFormDialog from './AttendanceFormDialog.vue';
 import IncidentFormDialog from './IncidentFormDialog.vue';
+import PunchFormDialog from './PunchFormDialog.vue';
 import { errorMessage, sendDelete, sendJson } from './api';
 
 const props = defineProps({
@@ -64,6 +66,13 @@ const props = defineProps({
         type: Object,
         required: true,
     },
+    /**
+     * Permisos del usuario para editar o eliminar registros del periodo.
+     */
+    can: {
+        type: Object,
+        default: () => ({ manage: true, delete: true }),
+    },
 });
 
 const QUICK_INCIDENTS = {
@@ -97,14 +106,7 @@ const selectedDates = ref(props.days.map((day) => day.date));
 const onlyWithActivity = ref(false);
 
 const SYNC_INTERVAL = 15000;
-const lastSyncAt = ref(new Date());
-const syncFailed = ref(false);
 let syncTimer = null;
-
-const attendanceDialogVisible = ref(false);
-const editingRecord = ref(null);
-const attendancePreset = reactive({ user_id: null, date: '' });
-const attendanceConflict = ref(null);
 
 const incidentDialogVisible = ref(false);
 const editingIncident = ref(null);
@@ -348,19 +350,152 @@ function openRecords(employee, day) {
     recordsDialogVisible.value = true;
 }
 
-function editFromRecords() {
-    const row = recordsRow.value;
-    const day = recordsDay.value;
+/*
+ * Edición en línea de una marca del día (hora) y alta de una marca nueva.
+ */
+const editingPunchKey = ref(null);
+const editingPunchTime = ref('');
+const savingPunchKey = ref(null);
+const punchDialogVisible = ref(false);
+const punchPreset = reactive({ user_id: null, user_name: '', date: '' });
 
-    if (!row || !day) {
+/**
+ * Avisa a la barra de reloj (u otras islas) que la asistencia de hoy cambió.
+ */
+function notifyAttendanceChanged() {
+    window.dispatchEvent(new CustomEvent('attendance:changed'));
+}
+
+function startPunchEdit(punch) {
+    if (!props.can.manage || !punch.time) {
         return;
     }
 
-    recordsDialogVisible.value = false;
-    openAttendance(row.user, day);
+    editingPunchKey.value = punch.key;
+    editingPunchTime.value = punch.time;
 }
 
-const today = computed(() => props.days.find((day) => day.is_today)?.date ?? props.period.start_date);
+function cancelPunchEdit() {
+    editingPunchKey.value = null;
+    editingPunchTime.value = '';
+}
+
+async function savePunch(punch) {
+    if (!editingPunchTime.value) {
+        ElMessage.error('Indica la hora del registro.');
+
+        return;
+    }
+
+    savingPunchKey.value = punch.key;
+
+    try {
+        const response = await sendJson(punch.update_url, 'PUT', {
+            event: punch.key,
+            time: editingPunchTime.value,
+        });
+
+        if (!response.ok) {
+            ElMessage.error(errorMessage(response, 'No se pudo actualizar el registro.'));
+
+            return;
+        }
+
+        cancelPunchEdit();
+        await refresh();
+        notifyAttendanceChanged();
+
+        if (response.data?.message) {
+            ElMessage.success(response.data.message);
+        }
+    } catch (error) {
+        ElMessage.error('No se pudo conectar con el servidor.');
+    } finally {
+        savingPunchKey.value = null;
+    }
+}
+
+async function removePunch(punch) {
+    if (!punch.time) {
+        return;
+    }
+
+    try {
+        await ElMessageBox.confirm(
+            `Se eliminará la marca de «${punch.label}» del ${recordsDay.value?.date_label ?? 'día'}.`,
+            'Eliminar registro',
+            {
+                confirmButtonText: 'Sí, eliminar',
+                cancelButtonText: 'Cancelar',
+                type: 'warning',
+            },
+        );
+    } catch (error) {
+        return;
+    }
+
+    savingPunchKey.value = punch.key;
+
+    try {
+        const response = await sendDelete(punch.delete_url);
+
+        if (!response.ok) {
+            ElMessage.error(errorMessage(response, 'No se pudo eliminar el registro.'));
+
+            return;
+        }
+
+        if (editingPunchKey.value === punch.key) {
+            cancelPunchEdit();
+        }
+
+        // Si se borró la última marca, el día completo desaparece: cierra el modal.
+        if (response.data?.deleted_id) {
+            recordsDialogVisible.value = false;
+        }
+
+        await refresh();
+        notifyAttendanceChanged();
+        ElMessage.success(response.data?.message ?? 'Registro eliminado.');
+    } catch (error) {
+        ElMessage.error('No se pudo conectar con el servidor.');
+    } finally {
+        savingPunchKey.value = null;
+    }
+}
+
+function openNewPunch() {
+    const row = recordsRow.value;
+
+    if (!row) {
+        return;
+    }
+
+    punchPreset.user_id = row.user.id;
+    punchPreset.user_name = row.user.name;
+    punchPreset.date = recordsPreset.date;
+    punchDialogVisible.value = true;
+}
+
+async function handlePunchSaved(payload) {
+    if (payload?.date) {
+        recordsPreset.date = payload.date;
+    }
+
+    cancelPunchEdit();
+    await refresh();
+    notifyAttendanceChanged();
+    ElMessage.success(payload?.message ?? 'Registro agregado.');
+}
+
+/**
+ * Fecha de hoy en formato Y-m-d, independiente del periodo que se esté viendo.
+ */
+function isoToday() {
+    const now = new Date();
+
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
 
 const emptyDescription = computed(() => {
     if (!allDatesSelected.value || onlyWithActivity.value) {
@@ -423,6 +558,11 @@ function dayStatus(day) {
     }
 
     if (day.record) {
+        // El día conserva marcas sueltas (comida o salida) pero ya no tiene entrada.
+        if (day.record.status === 'incomplete') {
+            return { label: 'Sin entrada', tone: 'slate' };
+        }
+
         if (day.record.late_exceeds) {
             return { label: 'Retardo', tone: 'amber' };
         }
@@ -461,8 +601,6 @@ async function refresh(silent = true) {
         });
 
         if (!response.ok) {
-            syncFailed.value = true;
-
             if (!silent) {
                 ElMessage.error('No se pudo actualizar el periodo.');
             }
@@ -474,13 +612,9 @@ async function refresh(silent = true) {
         attendanceList.value = data.attendance ?? [];
         incidentsList.value = data.incidents ?? [];
         summaryState.value = data.summary ?? summaryState.value;
-        lastSyncAt.value = new Date();
-        syncFailed.value = false;
 
         return true;
     } catch (error) {
-        syncFailed.value = true;
-
         if (!silent) {
             ElMessage.error('No se pudo conectar con el servidor.');
         }
@@ -495,7 +629,7 @@ async function refresh(silent = true) {
  * Background sync: keeps the grid up to date while people register attendance.
  */
 async function syncInBackground() {
-    const isEditing = attendanceDialogVisible.value || incidentDialogVisible.value;
+    const isEditing = incidentDialogVisible.value;
 
     if (refreshing.value || isEditing || busyKey.value || document.hidden) {
         return;
@@ -545,34 +679,6 @@ onBeforeUnmount(() => {
     window.removeEventListener('attendance:registered', handleAttendanceRegistered);
 });
 
-const syncLabel = computed(() => {
-    if (refreshing.value) {
-        return 'Sincronizando';
-    }
-
-    if (syncFailed.value) {
-        return 'Sin conexión';
-    }
-
-    const time = lastSyncAt.value
-        ? lastSyncAt.value.toLocaleTimeString('es-MX', {
-              hour: '2-digit',
-              minute: '2-digit',
-              hour12: false,
-          })
-        : '';
-
-    return time ? `En vivo · ${time}` : 'En vivo';
-});
-
-function openAttendance(employee, day) {
-    editingRecord.value = day.record;
-    attendancePreset.user_id = employee.id;
-    attendancePreset.date = day.date;
-    attendanceConflict.value = day.incident ? incidentLabel(day.incident) : null;
-    attendanceDialogVisible.value = true;
-}
-
 function openIncident(employee, day, incident = null) {
     editingIncident.value = incident;
     incidentPreset.user_id = employee.id;
@@ -585,6 +691,8 @@ function openIncident(employee, day, incident = null) {
 }
 
 async function handleSaved(message) {
+    incidentDialogVisible.value = false;
+
     await refresh();
 
     if (message) {
@@ -600,6 +708,10 @@ async function quickIncident(employee, day, command) {
     }
 
     if (day.record && !(await confirmDayRecordsRemoval(day, preset.label))) {
+        return;
+    }
+
+    if (day.incident && !(await confirmIncidentReplacement(day, preset.label))) {
         return;
     }
 
@@ -642,6 +754,27 @@ function dayRecordLabel(day) {
         : 'sin horario';
 
     return `un registro de asistencia (${range})`;
+}
+
+/**
+ * Si el día ya tiene una incidencia, se pregunta antes de reemplazarla.
+ */
+async function confirmIncidentReplacement(day, label) {
+    try {
+        await ElMessageBox.confirm(
+            `Ese día ya tiene «${incidentLabel(day.incident)}». Al agregar «${label}» se reemplazará esa incidencia.`,
+            'Ese día ya tiene una incidencia',
+            {
+                confirmButtonText: 'Sí, reemplazar',
+                cancelButtonText: 'Cancelar',
+                type: 'warning',
+            },
+        );
+
+        return true;
+    } catch (error) {
+        return false;
+    }
 }
 
 /**
@@ -734,13 +867,25 @@ async function toggleLateRetardo(day) {
 }
 
 function handleCommand(command, employee, day) {
+    if (command === 'records') {
+        openRecords(employee, day);
+
+        return;
+    }
+
+    if (command === 'remove-incident') {
+        if (props.can.delete) {
+            removeIncident(day.incident, incidentLabel(day.incident));
+        }
+
+        return;
+    }
+
+    if (!props.can.manage) {
+        return;
+    }
+
     switch (command) {
-        case 'attendance':
-            openAttendance(employee, day);
-            break;
-        case 'records':
-            openRecords(employee, day);
-            break;
         case 'toggle-late':
             toggleLateRetardo(day);
             break;
@@ -757,17 +902,18 @@ function handleCommand(command, employee, day) {
         case 'edit-incident':
             openIncident(employee, day, day.incident);
             break;
-        case 'remove-incident':
-            removeIncident(day.incident, incidentLabel(day.incident));
-            break;
     }
 }
 
+/**
+ * Nueva incidencia: siempre arranca en el día de hoy y sin empleado elegido,
+ * para que nadie guarde por error sobre la persona que quedó seleccionada.
+ */
 function openNewIncident() {
     editingIncident.value = null;
     incidentConflict.value = null;
-    incidentPreset.user_id = props.users[0]?.id ?? null;
-    incidentPreset.date = today.value;
+    incidentPreset.user_id = null;
+    incidentPreset.date = isoToday();
     incidentPreset.type = props.incidentTypes[0]?.value ?? '';
     incidentDialogVisible.value = true;
 }
@@ -1026,41 +1172,12 @@ function openNewIncident() {
             </div>
 
             <div class="toolbar__actions">
-                <span
-                    class="sync"
-                    :class="{ 'sync--busy': refreshing, 'sync--error': syncFailed }"
-                    :title="`Los datos se actualizan solos cada ${SYNC_INTERVAL / 1000} segundos`"
-                    role="status"
-                    aria-live="polite"
-                >
-                    <span class="sync__dot"></span>
-                    <span class="sync__label">{{ syncLabel }}</span>
-                </span>
-
                 <button type="button" class="ios-button ios-button--primary toolbar__new" @click="openNewIncident">
                     <el-icon :size="15"><Plus /></el-icon>
                     <span class="btn-label btn-label--full">Nueva incidencia</span>
                     <span class="btn-label btn-label--short">Incidencia</span>
                 </button>
             </div>
-        </div>
-
-        <div class="legend">
-            <span class="legend__title">Guía rápida</span>
-            <span class="legend__item"><i class="legend__dot legend__dot--emerald"></i>Asistencia registrada</span>
-            <span class="legend__item">
-                <i class="legend__dot legend__dot--amber"></i>Entrada en ámbar: retardo fuera de tolerancia
-            </span>
-            <span class="legend__item"><i class="legend__dot legend__dot--violet"></i>Incidencia del día</span>
-            <span class="legend__item">
-                <i class="legend__dot legend__dot--rest"></i>Día de descanso
-            </span>
-            <span class="legend__item"><i class="legend__dot legend__dot--slate"></i>Sin registro</span>
-            <span class="legend__hint">
-                Pasa el cursor sobre la entrada en ámbar (o toca el reloj) para ver el horario, la tolerancia y
-                los minutos de retardo. Con el menú «···» de cada día puedes registrar asistencia, quitar el
-                retardo o volver a marcarlo.
-            </span>
         </div>
 
         <div v-if="employeeRows.length" class="employees">
@@ -1122,7 +1239,11 @@ function openNewIncident() {
                             <template v-if="day.incident">
                                 <span class="cell cell--band" :class="`band--${tone(day.incident)}`">
                                     <span class="band__label">{{ incidentLabel(day.incident) }}</span>
-                                    <span v-if="day.incident.reason" class="band__hint">
+                                    <span
+                                        v-if="day.incident.reason"
+                                        class="band__hint"
+                                        :title="day.incident.reason"
+                                    >
                                         {{ day.incident.reason }}
                                     </span>
                                 </span>
@@ -1251,34 +1372,36 @@ function openNewIncident() {
 
                                     <template #dropdown>
                                         <el-dropdown-menu>
-                                            <el-dropdown-item command="attendance" :icon="EditPen">
-                                                {{ day.record ? 'Editar asistencia' : 'Registrar asistencia' }}
-                                            </el-dropdown-item>
-
                                             <el-dropdown-item
-                                                v-if="day.record"
+                                                v-if="day.record || can.manage"
                                                 command="records"
-                                                :icon="MapLocation"
+                                                :icon="can.manage ? EditPen : MapLocation"
                                             >
-                                                Ver registros y ubicación
+                                                {{
+                                                    day.record
+                                                        ? can.manage
+                                                            ? 'Editar registros'
+                                                            : 'Ver registros y ubicación'
+                                                        : 'Registrar asistencia'
+                                                }}
                                             </el-dropdown-item>
 
                                             <el-dropdown-item
-                                                v-if="day.record?.late_exceeds"
+                                                v-if="can.manage && day.record?.late_exceeds"
                                                 command="toggle-late"
                                                 :icon="Clock"
                                             >
                                                 Quitar retardo
                                             </el-dropdown-item>
                                             <el-dropdown-item
-                                                v-else-if="day.record?.late_waived && day.record?.late_waivable"
+                                                v-else-if="can.manage && day.record?.late_waived && day.record?.late_waivable"
                                                 command="toggle-late"
                                                 :icon="Clock"
                                             >
                                                 Volver a marcar el retardo
                                             </el-dropdown-item>
 
-                                            <template v-if="!day.incident">
+                                            <template v-if="!day.incident && can.manage">
                                                 <el-dropdown-item divided disabled class="ios-menu-label">
                                                     Incidencias
                                                 </el-dropdown-item>
@@ -1304,11 +1427,21 @@ function openNewIncident() {
                                                 </el-dropdown-item>
                                             </template>
 
-                                            <template v-else>
-                                                <el-dropdown-item command="edit-incident" divided :icon="EditPen">
+                                            <template v-else-if="day.incident && (can.manage || can.delete)">
+                                                <el-dropdown-item
+                                                    v-if="can.manage"
+                                                    command="edit-incident"
+                                                    divided
+                                                    :icon="EditPen"
+                                                >
                                                     Editar incidencia
                                                 </el-dropdown-item>
-                                                <el-dropdown-item command="remove-incident" :icon="Delete">
+                                                <el-dropdown-item
+                                                    v-if="can.delete"
+                                                    command="remove-incident"
+                                                    :icon="Delete"
+                                                    :divided="!can.manage"
+                                                >
                                                     Quitar incidencia
                                                 </el-dropdown-item>
                                             </template>
@@ -1354,15 +1487,77 @@ function openNewIncident() {
                 <li v-for="punch in recordsPunches" :key="punch.key" class="record-list__item">
                     <span class="record-list__label">{{ punch.label }}</span>
 
-                    <span
-                        class="record-list__time"
-                        :class="{ 'record-list__time--empty': !punch.time }"
-                    >
-                        {{ punch.time ?? 'Sin registro' }}
+                    <span v-if="editingPunchKey === punch.key" class="record-list__editor">
+                        <el-time-picker
+                            v-model="editingPunchTime"
+                            format="HH:mm"
+                            value-format="HH:mm"
+                            placeholder="HH:MM"
+                            size="small"
+                            :clearable="false"
+                            class="record-list__picker"
+                        />
+                        <button
+                            type="button"
+                            class="record-icon record-icon--confirm"
+                            :disabled="savingPunchKey === punch.key"
+                            aria-label="Guardar hora"
+                            @click="savePunch(punch)"
+                        >
+                            <el-icon :size="14"><Check /></el-icon>
+                        </button>
+                        <button
+                            type="button"
+                            class="record-icon"
+                            :disabled="savingPunchKey === punch.key"
+                            aria-label="Cancelar edición"
+                            @click="cancelPunchEdit"
+                        >
+                            <el-icon :size="14"><Close /></el-icon>
+                        </button>
                     </span>
 
-                    <span v-if="punch.location" class="record-list__place">
+                    <span v-else class="record-list__time-wrap">
+                        <span
+                            class="record-list__time"
+                            :class="{ 'record-list__time--empty': !punch.time }"
+                        >
+                            {{ punch.time ?? 'Sin registro' }}
+                        </span>
+
+                        <span v-if="punch.time && (can.manage || can.delete)" class="record-list__tools">
+                            <button
+                                v-if="can.manage"
+                                type="button"
+                                class="record-icon"
+                                aria-label="Editar hora"
+                                @click="startPunchEdit(punch)"
+                            >
+                                <el-icon :size="13"><EditPen /></el-icon>
+                            </button>
+                            <button
+                                v-if="can.delete"
+                                type="button"
+                                class="record-icon record-icon--danger"
+                                :disabled="savingPunchKey === punch.key"
+                                aria-label="Eliminar registro"
+                                @click="removePunch(punch)"
+                            >
+                                <el-icon :size="13"><Delete /></el-icon>
+                            </button>
+                        </span>
+                    </span>
+
+                    <span class="record-list__place">
+                        <span
+                            v-if="punch.manual"
+                            class="ios-chip ios-chip--warning record-list__tag"
+                        >
+                            Registro manual
+                        </span>
+
                         <a
+                            v-if="punch.location"
                             class="record-list__link"
                             :href="mapsUrl(punch.location)"
                             target="_blank"
@@ -1371,10 +1566,8 @@ function openNewIncident() {
                             <el-icon :size="12"><MapLocation /></el-icon>
                             {{ coordLabel(punch.location) }}
                         </a>
-                    </span>
 
-                    <span v-else class="record-list__place record-list__place--empty">
-                        Sin ubicación
+                        <span v-else class="record-list__place--empty">Sin ubicación</span>
                     </span>
                 </li>
             </ol>
@@ -1384,29 +1577,31 @@ function openNewIncident() {
             <template #footer>
                 <div class="record-actions">
                     <button type="button" class="ios-button" @click="recordsDialogVisible = false">
-                        Cerrar
+                        Cancelar
                     </button>
                     <button
+                        v-if="can.manage"
                         type="button"
                         class="ios-button ios-button--primary"
-                        @click="editFromRecords"
+                        @click="openNewPunch"
                     >
-                        <el-icon :size="15"><EditPen /></el-icon>
-                        Editar asistencia
+                        <el-icon :size="15"><Plus /></el-icon>
+                        Agregar registro
                     </button>
                 </div>
             </template>
         </el-dialog>
 
-        <AttendanceFormDialog
-            v-model="attendanceDialogVisible"
-            :record="editingRecord"
-            :users="users"
-            :default-date="attendancePreset.date"
-            :default-user-id="attendancePreset.user_id"
-            :conflict-label="attendanceConflict"
-            :store-url="urls.attendanceStore"
-            @saved="(payload) => handleSaved(payload?.message ?? 'Registro de asistencia guardado.')"
+        <PunchFormDialog
+            v-model="punchDialogVisible"
+            :user-id="punchPreset.user_id"
+            :user-name="punchPreset.user_name"
+            :records="attendanceList"
+            :default-date="punchPreset.date"
+            :min-date="period.start_date ?? ''"
+            :max-date="period.end_date ?? ''"
+            :store-url="urls.attendancePunchStore"
+            @saved="handlePunchSaved"
         />
 
         <IncidentFormDialog
@@ -1419,6 +1614,7 @@ function openNewIncident() {
             :default-user-id="incidentPreset.user_id"
             :conflict-label="incidentConflict"
             :store-url="urls.incidentStore"
+            :check-url="urls.incidentCheck"
             @saved="(payload) => handleSaved(payload?.message ?? 'Incidencia guardada.')"
         />
     </div>
@@ -1497,6 +1693,64 @@ function openNewIncident() {
     color: var(--ios-text);
 }
 
+.record-dialog .record-list__time-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.35rem;
+}
+
+.record-dialog .record-list__tools,
+.record-dialog .record-list__editor {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.record-dialog .record-list__picker {
+    width: 6.6rem;
+}
+
+.record-dialog .record-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 1px solid var(--ios-hairline);
+    border-radius: 0.5rem;
+    background-color: var(--ios-srf-solid);
+    color: var(--ios-text-2);
+    cursor: pointer;
+    transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.record-dialog .record-icon:hover:not(:disabled) {
+    border-color: var(--ios-tint-line);
+    color: var(--ios-tint-strong);
+}
+
+.record-dialog .record-icon:disabled {
+    opacity: 0.5;
+    cursor: progress;
+}
+
+.record-dialog .record-icon--confirm {
+    border-color: transparent;
+    background-color: var(--ios-accent, #4f46e5);
+    color: #fff;
+}
+
+.record-dialog .record-icon--confirm:hover:not(:disabled) {
+    color: #fff;
+    filter: brightness(1.05);
+}
+
+.record-dialog .record-icon--danger:hover:not(:disabled) {
+    border-color: #fecaca;
+    color: #b91c1c;
+}
+
 .record-dialog .record-list__time--empty {
     font-size: 0.72rem;
     font-weight: 600;
@@ -1516,6 +1770,12 @@ function openNewIncident() {
 .record-dialog .record-list__place--empty {
     font-style: italic;
     color: var(--ios-text-faint);
+}
+
+.record-dialog .record-list__tag {
+    padding: 0.16rem 0.5rem;
+    font-size: 0.62rem;
+    letter-spacing: 0.01em;
 }
 
 .record-dialog .record-list__link {
@@ -1956,76 +2216,6 @@ function openNewIncident() {
     gap: 8px;
 }
 
-.sync {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    border-radius: 999px;
-    background: var(--ios-success-soft);
-    font-size: 0.7rem;
-    font-weight: 600;
-    color: var(--ios-success-text);
-    white-space: nowrap;
-}
-
-.sync__dot {
-    width: 6px;
-    height: 6px;
-    flex-shrink: 0;
-    border-radius: 999px;
-    background: var(--ios-success);
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6);
-    animation: sync-pulse 2.4s ease-out infinite;
-}
-
-.sync--busy {
-    background: var(--ios-tint-soft);
-    color: var(--ios-tint-strong);
-}
-
-.sync--busy .sync__dot {
-    background: var(--ios-accent-from);
-    box-shadow: none;
-    animation: sync-blink 1s ease-in-out infinite;
-}
-
-.sync--error {
-    background: var(--ios-danger-soft);
-    color: var(--ios-danger-text-2);
-}
-
-.sync--error .sync__dot {
-    background: var(--ios-danger);
-    box-shadow: none;
-    animation: none;
-}
-
-@keyframes sync-pulse {
-    0% {
-        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
-    }
-
-    70% {
-        box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
-    }
-
-    100% {
-        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
-    }
-}
-
-@keyframes sync-blink {
-    0%,
-    100% {
-        opacity: 1;
-    }
-
-    50% {
-        opacity: 0.35;
-    }
-}
-
 .filter-btn {
     max-width: 100%;
     padding: 0.5rem 0.8rem;
@@ -2063,73 +2253,6 @@ function openNewIncident() {
     padding: 0.55rem 1rem;
     font-size: 0.8rem;
     line-height: 1.15;
-}
-
-/* Leyenda de estados */
-
-.legend {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem 0.75rem;
-    padding: 0.6rem 0.85rem;
-    border: 1px solid var(--ios-hairline);
-    border-radius: 1rem;
-    background-color: var(--ios-glass-soft);
-}
-
-.legend__title {
-    font-size: 0.64rem;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--ios-text-faint);
-}
-
-.legend__item {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: 0.72rem;
-    font-weight: 500;
-    color: var(--ios-text-muted);
-}
-
-.legend__dot {
-    width: 0.5rem;
-    height: 0.5rem;
-    flex-shrink: 0;
-    border-radius: 999px;
-}
-
-.legend__dot--emerald {
-    background-color: var(--ios-success);
-}
-
-.legend__dot--amber {
-    background-color: var(--ios-warning);
-}
-
-.legend__dot--rose {
-    background-color: var(--ios-danger);
-}
-
-.legend__dot--violet {
-    background-color: var(--ios-violet-bright);
-}
-
-.legend__dot--slate {
-    background-color: var(--ios-srf-stronger);
-}
-
-.legend__dot--rest {
-    background-color: var(--ios-success);
-}
-
-.legend__hint {
-    flex: 1 1 100%;
-    font-size: 0.7rem;
-    color: var(--ios-text-faint);
 }
 
 /* Panel de días */
@@ -2833,11 +2956,6 @@ function openNewIncident() {
         gap: 8px;
     }
 
-    .sync {
-        padding: 4px 8px;
-        font-size: 0.64rem;
-    }
-
     .toolbar__new {
         flex: 1 1 auto;
         min-width: 0;
@@ -2972,20 +3090,6 @@ function openNewIncident() {
     .pill {
         font-size: 0.64rem;
         padding: 1px 7px;
-    }
-
-    .legend {
-        gap: 0.3rem 0.6rem;
-        padding: 0.5rem 0.7rem;
-        border-radius: 0.9rem;
-    }
-
-    .legend__title {
-        display: none;
-    }
-
-    .legend__item {
-        font-size: 0.66rem;
     }
 }
 

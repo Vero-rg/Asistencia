@@ -50,6 +50,8 @@ const now = ref(new Date());
 const serverOffset = ref(0);
 let ticker = null;
 
+const location = ref(null);
+let locationRequest = null;
 const record = computed(() => state.value?.record ?? {});
 const actions = computed(() => state.value?.actions ?? []);
 const steps = computed(() => state.value?.steps ?? []);
@@ -196,8 +198,48 @@ function applyState(data) {
     serverOffset.value = offset * 1000;
 }
 
+/**
+ * Pide la ubicación del dispositivo para acompañar el registro.
+ *
+ * Es opcional: si el navegador la niega o no está disponible, el registro se
+ * guarda igualmente sin ubicación. La petición se lanza al abrir el diálogo y
+ * se reutiliza al pulsar la acción, para no esperar con el botón ocupado.
+ */
+function requestLocation() {
+    if (locationRequest) {
+        return locationRequest;
+    }
+
+    locationRequest = new Promise((resolve) => {
+        if (!('geolocation' in navigator)) {
+            resolve(null);
+
+            return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                location.value = {
+                    lat: Number(position.coords.latitude.toFixed(7)),
+                    lng: Number(position.coords.longitude.toFixed(7)),
+                    accuracy: Math.round(position.coords.accuracy),
+                };
+
+                resolve(location.value);
+            },
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+        );
+    }).finally(() => {
+        locationRequest = null;
+    });
+
+    return locationRequest;
+}
+
 async function open() {
     dialogVisible.value = true;
+    location.value = null;
 
     if (!state.value) {
         loading.value = true;
@@ -207,13 +249,21 @@ async function open() {
 
     // Si el día ya cerró, se muestra el resumen completo de la jornada.
     summaryOpen.value = isComplete.value;
+
+    if (actions.value.length) {
+        requestLocation();
+    }
 }
 
 async function register(event) {
     saving.value = event;
 
     try {
-        const response = await sendJson(props.storeUrl, { event });
+        const position = location.value ?? (await requestLocation());
+        const response = await sendJson(props.storeUrl, {
+            event,
+            location: position ?? undefined,
+        });
 
         if (!response.ok) {
             ElMessage.error(errorMessage(response, 'No se pudo guardar el registro.'));
@@ -241,16 +291,35 @@ async function register(event) {
     }
 }
 
+/**
+ * Relee el estado del día cuando la pestaña vuelve a estar visible: si en
+ * incidencias se editaron o borraron registros de hoy, el botón se actualiza.
+ */
+function refreshFromServer() {
+    if (document.hidden || saving.value) {
+        return;
+    }
+
+    loadState(true);
+}
+
 onMounted(() => {
     loadState(true);
 
     ticker = window.setInterval(() => {
         now.value = new Date();
     }, 1000);
+
+    document.addEventListener('visibilitychange', refreshFromServer);
+    window.addEventListener('focus', refreshFromServer);
+    window.addEventListener('attendance:changed', refreshFromServer);
 });
 
 onBeforeUnmount(() => {
     window.clearInterval(ticker);
+    document.removeEventListener('visibilitychange', refreshFromServer);
+    window.removeEventListener('focus', refreshFromServer);
+    window.removeEventListener('attendance:changed', refreshFromServer);
 });
 </script>
 

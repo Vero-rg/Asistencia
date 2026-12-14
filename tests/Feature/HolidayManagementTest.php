@@ -22,7 +22,7 @@ class HolidayManagementTest extends TestCase
         $this->withoutVite();
         Carbon::setTestNow(Carbon::parse('2026-12-04 10:00:00'));
 
-        $this->admin = User::factory()->create([
+        $this->admin = User::factory()->admin()->create([
             'status' => User::STATUS_ACTIVE,
             'has_system_access' => true,
         ]);

@@ -24,8 +24,6 @@ use Illuminate\Validation\Rule;
 
 class IncidentController extends Controller
 {
-    protected const PERIODS_BEFORE = 6;
-
     /**
      * Display the payroll periods list (entry point of the module).
      */
@@ -211,36 +209,29 @@ class IncidentController extends Controller
     }
 
     /**
-     * Settings plus the current and previous periods with their payment date and status.
+     * Settings plus the current period with its payment date and status.
      *
-     * Upcoming periods are not listed: a period is registered when its first day arrives.
+     * Only the running period is listed: past periods are closed and are no
+     * longer consulted, and a period does not exist before its first day.
      *
      * @return array<string, mixed>
      */
     protected function periodsPayload(PayrollSetting $settings): array
     {
         $today = CarbonImmutable::today();
-        $periods = PayrollPeriod::sequence($settings, $today, self::PERIODS_BEFORE);
-        $totals = $this->periodTotals($periods);
         $current = PayrollPeriod::forDate($settings, $today);
+        $totals = $this->periodTotals(collect([$current]));
 
         return [
-            'periods' => $periods
-                ->map(function (PayrollPeriod $period) use ($settings, $totals): array {
-                    $row = $period->toArray($settings);
-
-                    return [
-                        ...$row,
-                        'attendance_count' => $totals[$period->key()]['attendance'] ?? 0,
-                        'incidents_count' => $totals[$period->key()]['incidents'] ?? 0,
-                        'url' => route('incidents.period', [
-                            'start' => $period->start->toDateString(),
-                            'end' => $period->end->toDateString(),
-                        ]),
-                    ];
-                })
-                ->values()
-                ->all(),
+            'periods' => [[
+                ...$current->toArray($settings),
+                'attendance_count' => $totals[$current->key()]['attendance'] ?? 0,
+                'incidents_count' => $totals[$current->key()]['incidents'] ?? 0,
+                'url' => route('incidents.period', [
+                    'start' => $current->start->toDateString(),
+                    'end' => $current->end->toDateString(),
+                ]),
+            ]],
             'settings' => $this->presentSettings($settings),
             'currentPeriodKey' => $current->key(),
             'today' => $today->toDateString(),
@@ -357,7 +348,13 @@ class IncidentController extends Controller
                 'refresh' => route('incidents.period.refresh', ['start' => $from, 'end' => $to]),
                 'recibos' => route('incidents.period.recibos', ['start' => $from, 'end' => $to]),
                 'incidentStore' => route('incidents.store'),
+                'incidentCheck' => route('incidents.day'),
                 'attendanceStore' => route('incidents.attendance.store'),
+                'attendancePunchStore' => route('incidents.attendance.punch.store'),
+            ],
+            'can' => [
+                'manage' => (bool) auth()->user()?->hasPermission('incidents.manage'),
+                'delete' => (bool) auth()->user()?->hasPermission('incidents.delete'),
             ],
         ];
     }
@@ -365,13 +362,20 @@ class IncidentController extends Controller
     /**
      * Previous and next periods around the given one, ready to link.
      *
-     * @return array{previous: array<string, mixed>, next: array<string, mixed>}
+     * The next period is linked only when it has already started: a period does
+     * not exist before its first day, so the current one has no «next».
+     *
+     * @return array{previous: array<string, mixed>, next: array<string, mixed>|null}
      */
     protected function periodNavigation(PayrollSetting $settings, PayrollPeriod $period): array
     {
+        $next = PayrollPeriod::forDate($settings, $period->end->addDay());
+
         return [
             'previous' => $this->periodLink($settings, PayrollPeriod::forDate($settings, $period->start->subDay())),
-            'next' => $this->periodLink($settings, PayrollPeriod::forDate($settings, $period->end->addDay())),
+            'next' => $next->start->greaterThan(CarbonImmutable::today())
+                ? null
+                : $this->periodLink($settings, $next),
         ];
     }
 
@@ -423,6 +427,50 @@ class IncidentController extends Controller
             'overtime_minutes' => $overtime,
             'overtime_label' => Schedule::formatMinutes($overtime),
         ];
+    }
+
+    /**
+     * What the day already has for an employee: useful before saving an incident.
+     */
+    public function dayState(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'ignore' => ['nullable', 'integer'],
+        ], [
+            'user_id.required' => 'Selecciona al empleado.',
+            'user_id.exists' => 'El empleado seleccionado no existe.',
+            'date.required' => 'Selecciona la fecha.',
+            'date.date_format' => 'La fecha de la incidencia no es válida.',
+        ]);
+
+        $incident = Incident::query()
+            ->with(['user', 'comments.user'])
+            ->where('user_id', $validated['user_id'])
+            ->whereDate('occurred_on', $validated['date'])
+            ->when(
+                ! empty($validated['ignore']),
+                fn ($query) => $query->whereKeyNot($validated['ignore']),
+            )
+            ->orderByDesc('id')
+            ->first();
+
+        $record = AttendanceRecord::query()
+            ->with(['user.schedule.days'])
+            ->where('user_id', $validated['user_id'])
+            ->whereDate('date', $validated['date'])
+            ->first();
+
+        $scheduleDay = User::find($validated['user_id'])
+            ?->scheduleDayFor(CarbonImmutable::parse($validated['date']));
+
+        return response()->json([
+            // La incidencia que se reemplazaría si se guarda otra ese mismo día.
+            'incident' => $incident ? $this->presentIncident($incident) : null,
+            'attendance' => $record ? $this->presentAttendance($record) : null,
+            'is_rest_day' => $scheduleDay !== null && ! $scheduleDay->is_working_day,
+        ]);
     }
 
     /**
@@ -586,6 +634,13 @@ class IncidentController extends Controller
         $settings = PayrollSetting::current();
 
         $record = new AttendanceRecord($data);
+
+        foreach (array_keys(AttendanceRecord::punchLabels()) as $event) {
+            if (filled($record->{$event})) {
+                $record->markManual($event);
+            }
+        }
+
         $record->status = $data['status'] ?? $record->derivedStatus(
             User::find($data['user_id'])?->scheduleDayFor(CarbonImmutable::parse((string) $data['date'])),
             $settings->toleranceMinutes(),
@@ -616,7 +671,25 @@ class IncidentController extends Controller
             $data['late_waived'] = false;
         }
 
+        $previous = [];
+
+        foreach (array_keys(AttendanceRecord::punchLabels()) as $event) {
+            $previous[$event] = $record->{$event} ? substr((string) $record->{$event}, 0, 5) : null;
+        }
+
         $record->fill($data);
+
+        // Toda marca capturada o corregida desde incidencias queda como manual.
+        foreach ($previous as $event => $before) {
+            $current = $record->{$event} ? substr((string) $record->{$event}, 0, 5) : null;
+
+            if ($current !== null && $current !== $before) {
+                $record->markManual($event);
+            } elseif ($current === null && $before !== null) {
+                $record->clearManual($event);
+            }
+        }
+
         $record->load(['user.schedule.days']);
         $record->status = $data['status'] ?? $record->derivedStatus(
             $record->user->scheduleDayFor($record->date),
@@ -705,6 +778,171 @@ class IncidentController extends Controller
             'message' => 'Registro de asistencia eliminado.',
             'deleted_id' => $record->id,
         ]);
+    }
+
+    /**
+     * Register a single punch (entrada, comida o salida) of a day.
+     *
+     * The record of the day is created when it does not exist yet, so a punch
+     * can be captured without opening the full attendance form.
+     */
+    public function storePunch(Request $request, SyncIncidentDay $syncDay): JsonResponse
+    {
+        $validated = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'event' => ['required', Rule::in(array_keys(AttendanceRecord::punchLabels()))],
+            'time' => ['required', 'date_format:H:i'],
+        ], [
+            'user_id.required' => 'Selecciona al empleado.',
+            'user_id.exists' => 'El empleado seleccionado no existe.',
+            'date.required' => 'Selecciona la fecha del registro.',
+            'date.date_format' => 'La fecha del registro no es válida.',
+            'event.required' => 'Selecciona el tipo de registro.',
+            'event.in' => 'El tipo de registro no es válido.',
+            'time.required' => 'Indica la hora del registro.',
+            'time.date_format' => 'La hora del registro debe tener el formato HH:MM.',
+        ]);
+
+        $event = (string) $validated['event'];
+        $label = AttendanceRecord::punchLabels()[$event];
+        $settings = PayrollSetting::current();
+
+        $record = AttendanceRecord::query()
+            ->where('user_id', $validated['user_id'])
+            ->whereDate('date', $validated['date'])
+            ->first();
+
+        if (filled($record?->{$event})) {
+            return response()->json([
+                'message' => 'Ese día ya tiene registrada la '.mb_strtolower($label).'. Edítala en lugar de agregarla.',
+            ], 422);
+        }
+
+        $record ??= new AttendanceRecord([
+            'user_id' => $validated['user_id'],
+            'date' => $validated['date'],
+        ]);
+
+        $record->{$event} = $validated['time'];
+        $record->markManual($event);
+        $this->syncRecordStatus($record, $settings);
+        $record->save();
+
+        $removedIncidents = $event === 'check_in'
+            ? $syncDay->forAttendance((int) $validated['user_id'], (string) $validated['date'])
+            : [];
+
+        $record->load(['user.schedule.days']);
+
+        return response()->json([
+            'message' => 'Registro de '.mb_strtolower($label).' agregado.'.$this->removedIncidentsMessage($removedIncidents),
+            'removed_incidents' => $removedIncidents,
+            'record' => $this->presentAttendance($record, $settings),
+        ], 201);
+    }
+
+    /**
+     * Correct the time of a single punch of the day.
+     */
+    public function updatePunch(Request $request, AttendanceRecord $record): JsonResponse
+    {
+        $validated = $request->validate([
+            'event' => ['required', Rule::in(array_keys(AttendanceRecord::punchLabels()))],
+            'time' => ['required', 'date_format:H:i'],
+        ], [
+            'event.required' => 'Selecciona el tipo de registro.',
+            'event.in' => 'El tipo de registro no es válido.',
+            'time.required' => 'Indica la hora del registro.',
+            'time.date_format' => 'La hora del registro debe tener el formato HH:MM.',
+        ]);
+
+        $event = (string) $validated['event'];
+        $label = AttendanceRecord::punchLabels()[$event];
+
+        if (blank($record->{$event})) {
+            return response()->json([
+                'message' => 'Ese día no tiene registrada la '.mb_strtolower($label).'.',
+            ], 422);
+        }
+
+        $settings = PayrollSetting::current();
+
+        // Si la entrada se corrige, el retardo quitado a mano deja de aplicar.
+        if ($event === 'check_in' && $record->checkInLabel() !== $validated['time']) {
+            $record->late_waived = false;
+        }
+
+        $record->{$event} = $validated['time'];
+        $record->markManual($event);
+        $this->syncRecordStatus($record, $settings);
+        $record->save();
+        $record->load(['user.schedule.days']);
+
+        return response()->json([
+            'message' => 'Registro de '.mb_strtolower($label).' actualizado.',
+            'record' => $this->presentAttendance($record, $settings),
+        ]);
+    }
+
+    /**
+     * Remove a single punch of the day.
+     *
+     * When the last punch goes away the record is deleted too, so no stale
+     * «presente» status is left behind for the day.
+     */
+    public function destroyPunch(AttendanceRecord $record, string $event): JsonResponse
+    {
+        if (! array_key_exists($event, AttendanceRecord::punchLabels())) {
+            return response()->json(['message' => 'El tipo de registro no es válido.'], 422);
+        }
+
+        $label = AttendanceRecord::punchLabels()[$event];
+
+        if (blank($record->{$event})) {
+            return response()->json([
+                'message' => 'Ese día no tiene registrada la '.mb_strtolower($label).'.',
+            ], 422);
+        }
+
+        $settings = PayrollSetting::current();
+
+        $record->{$event} = null;
+        $record->clearLocation($event);
+        $record->clearManual($event);
+
+        if ($event === 'check_in') {
+            $record->late_waived = false;
+        }
+
+        if (! $record->hasPunches()) {
+            $record->delete();
+
+            return response()->json([
+                'message' => 'Se eliminó el último registro de ese día.',
+                'deleted_id' => $record->id,
+            ]);
+        }
+
+        $this->syncRecordStatus($record, $settings);
+        $record->save();
+        $record->load(['user.schedule.days']);
+
+        return response()->json([
+            'message' => 'Registro de '.mb_strtolower($label).' eliminado.',
+            'record' => $this->presentAttendance($record, $settings),
+        ]);
+    }
+
+    /**
+     * Recompute the stored status from the punches left on the record.
+     */
+    protected function syncRecordStatus(AttendanceRecord $record, PayrollSetting $settings): void
+    {
+        $user = $record->relationLoaded('user') ? $record->user : User::find($record->user_id);
+        $day = $record->date ? $user?->scheduleDayFor($record->date) : null;
+
+        $record->status = $record->derivedStatus($day, $settings->toleranceMinutes());
     }
 
     /**
@@ -898,7 +1136,17 @@ class IncidentController extends Controller
             'status' => $record->status,
             'status_label' => $record->statusLabel(),
             'notes' => $record->notes,
-            'punches' => $record->punches(),
+            'punches' => collect($record->punches())
+                ->map(fn (array $punch) => [
+                    ...$punch,
+                    'update_url' => route('incidents.attendance.punch.update', $record),
+                    'delete_url' => route('incidents.attendance.punch.destroy', [
+                        'record' => $record,
+                        'event' => $punch['key'],
+                    ]),
+                ])
+                ->values()
+                ->all(),
             'update_url' => route('incidents.attendance.update', $record),
             'delete_url' => route('incidents.attendance.destroy', $record),
             'late_url' => route('incidents.attendance.late', $record),

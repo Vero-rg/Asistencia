@@ -6,12 +6,14 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'date', 'check_in', 'meal_out', 'meal_in', 'check_out', 'locations', 'status', 'late_waived', 'notes'])]
+#[Fillable(['user_id', 'date', 'check_in', 'meal_out', 'meal_in', 'check_out', 'locations', 'manual_punches', 'status', 'late_waived', 'notes'])]
 class AttendanceRecord extends Model
 {
     public const STATUS_PRESENT = 'present';
 
     public const STATUS_LATE = 'late';
+
+    public const STATUS_INCOMPLETE = 'incomplete';
 
     public const STATUS_ABSENT = 'absent';
 
@@ -30,6 +32,7 @@ class AttendanceRecord extends Model
             'date' => 'date:Y-m-d',
             'late_waived' => 'boolean',
             'locations' => 'array',
+            'manual_punches' => 'array',
         ];
     }
 
@@ -68,25 +71,77 @@ class AttendanceRecord extends Model
     }
 
     /**
+     * Attendance events of the day keyed by column name, with their labels.
+     *
+     * @return array<string, string>
+     */
+    public static function punchLabels(): array
+    {
+        return [
+            'check_in' => 'Entrada',
+            'meal_out' => 'Salida a comer',
+            'meal_in' => 'Entrada de comida',
+            'check_out' => 'Salida de jornada',
+        ];
+    }
+
+    /**
+     * Forget the captured location of an attendance event.
+     */
+    public function clearLocation(string $event): void
+    {
+        $locations = $this->locations ?? [];
+
+        unset($locations[$event]);
+
+        $this->locations = $locations === [] ? null : $locations;
+    }
+
+    /**
+     * Whether the attendance event was captured by hand from incidencias.
+     */
+    public function isManualPunch(string $event): bool
+    {
+        return (bool) ($this->manual_punches[$event] ?? false);
+    }
+
+    /**
+     * Remember that an attendance event was captured by hand from incidencias.
+     */
+    public function markManual(string $event): void
+    {
+        $manual = $this->manual_punches ?? [];
+        $manual[$event] = true;
+
+        $this->manual_punches = $manual;
+    }
+
+    /**
+     * Forget the manual mark of an attendance event.
+     */
+    public function clearManual(string $event): void
+    {
+        $manual = $this->manual_punches ?? [];
+
+        unset($manual[$event]);
+
+        $this->manual_punches = $manual === [] ? null : $manual;
+    }
+
+    /**
      * Attendance events of the day with their time and captured location.
      *
      * @return array<int, array<string, mixed>>
      */
     public function punches(): array
     {
-        $labels = [
-            'check_in' => 'Entrada',
-            'meal_out' => 'Salida a comer',
-            'meal_in' => 'Entrada de comida',
-            'check_out' => 'Salida de jornada',
-        ];
-
-        return collect($labels)
+        return collect(self::punchLabels())
             ->map(fn (string $label, string $event): array => [
                 'key' => $event,
                 'label' => $label,
                 'time' => $this->timeLabel($this->{$event}),
                 'location' => $this->locationFor($event),
+                'manual' => $this->isManualPunch($event),
             ])
             ->values()
             ->all();
@@ -112,6 +167,7 @@ class AttendanceRecord extends Model
         return [
             self::STATUS_PRESENT => 'Presente',
             self::STATUS_LATE => 'Retardo',
+            self::STATUS_INCOMPLETE => 'Sin entrada',
             self::STATUS_ABSENT => 'Falta',
             self::STATUS_REST => 'Descanso',
             self::STATUS_HOLIDAY => 'Día festivo',
@@ -157,12 +213,30 @@ class AttendanceRecord extends Model
 
     /**
      * Status derived from the check-in time and the configured tolerance.
+     *
+     * A record with punches left but no check-in can no longer be "presente":
+     * it is flagged as incomplete until an entrada is captured again.
      */
     public function derivedStatus(?ScheduleDay $day, int $toleranceMinutes): string
     {
+        if (blank($this->check_in)) {
+            return self::STATUS_INCOMPLETE;
+        }
+
         return $this->lateExceedsFor($day, $toleranceMinutes)
             ? self::STATUS_LATE
             : self::STATUS_PRESENT;
+    }
+
+    /**
+     * Whether the record still holds at least one punch of the day.
+     */
+    public function hasPunches(): bool
+    {
+        return filled($this->check_in)
+            || filled($this->meal_out)
+            || filled($this->meal_in)
+            || filled($this->check_out);
     }
 
     /**

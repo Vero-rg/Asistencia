@@ -36,6 +36,7 @@ class UserRequest extends FormRequest
                 'required',
                 'string',
                 'max:30',
+                'regex:/^\d+$/',
                 Rule::unique('users', 'employee_number')->ignore($user?->id),
             ],
             'hire_date' => ['required', 'date'],
@@ -56,6 +57,7 @@ class UserRequest extends FormRequest
                 'integer',
                 'exists:roles,id',
             ],
+            'password' => ['nullable', 'string', 'min:8', 'max:72'],
         ];
     }
 
@@ -72,6 +74,7 @@ class UserRequest extends FormRequest
             'photo.max' => 'La imagen no debe pesar más de 2 MB.',
             'name.required' => 'El nombre del empleado es obligatorio.',
             'employee_number.required' => 'El número de empleado es obligatorio.',
+            'employee_number.regex' => 'El número de empleado solo puede contener dígitos.',
             'employee_number.unique' => 'Ese número de empleado ya está registrado.',
             'hire_date.required' => 'La fecha de ingreso es obligatoria.',
             'hire_date.date' => 'La fecha de ingreso no es válida.',
@@ -85,6 +88,8 @@ class UserRequest extends FormRequest
             'email.unique' => 'Ese correo ya está asignado a otro usuario.',
             'role_id.required' => 'Selecciona un rol para el usuario.',
             'role_id.exists' => 'El rol seleccionado no existe.',
+            'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
+            'password.max' => 'La contraseña no debe tener más de 72 caracteres.',
         ];
     }
 
@@ -104,6 +109,7 @@ class UserRequest extends FormRequest
             'status' => 'estatus',
             'email' => 'correo',
             'role_id' => 'rol',
+            'password' => 'contraseña',
             'photo' => 'imagen',
         ];
     }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\UserRequest;
 use App\Models\Role;
 use App\Models\Schedule;
+use App\Models\ScheduleDay;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +23,10 @@ class UserController extends Controller
     {
         $users = User::with(['role', 'schedule.days'])->orderBy('name')->get();
 
+        // El panel puede abrir el listado ya filtrado, por ejemplo en activos.
+        $status = $request->query('estatus');
+        $status = in_array($status, [User::STATUS_ACTIVE, User::STATUS_INACTIVE], true) ? $status : '';
+
         return view('users.index', [
             'usersCount' => $users->count(),
             'vueProps' => [
@@ -30,6 +35,12 @@ class UserController extends Controller
                     ->values()
                     ->all(),
                 'createUrl' => route('users.create'),
+                'initialStatus' => $status,
+                'can' => [
+                    'create' => $request->user()->hasPermission('users.create'),
+                    'edit' => $request->user()->hasPermission('users.edit'),
+                    'delete' => $request->user()->hasPermission('users.delete'),
+                ],
             ],
         ]);
     }
@@ -122,10 +133,17 @@ class UserController extends Controller
         }
 
         $data = $request->safe()->except(['photo', 'remove_photo']);
+
+        // La contraseña solo se toca si quien edita capturó una nueva.
+        $newPassword = $data['password'] ?? null;
+        unset($data['password']);
+
         $generatedPassword = null;
 
         if ($hasAccess) {
-            if (blank($user->password)) {
+            if (filled($newPassword)) {
+                $data['password'] = $newPassword;
+            } elseif (blank($user->password)) {
                 $generatedPassword = Str::password(12);
                 $data['password'] = $generatedPassword;
             }
@@ -257,16 +275,29 @@ class UserController extends Controller
             'email_verified_label' => $user->email_verified_at?->format('d/m/Y H:i'),
             'role_description' => $user->role?->description,
             'role_permissions_count' => $user->role?->permissions->count() ?? 0,
-            'schedule_start' => $user->schedule?->timeRangeStart(),
-            'schedule_end' => $user->schedule?->timeRangeEnd(),
-            'schedule_time_range' => $user->schedule?->timeRangeLabel(),
-            'schedule_days_summary' => $user->schedule?->daysSummary(),
             'schedule_working_days' => $user->schedule?->workingDaysCount() ?? 0,
             'schedule_weekly_hours' => $user->schedule?->weeklyHoursLabel(),
+            'schedule_days' => $user->schedule
+                ? $user->schedule->days
+                    ->sortBy('day_of_week')
+                    ->map(fn (ScheduleDay $day): array => [
+                        'label' => $day->dayLabel(),
+                        'short' => $day->shortLabel(),
+                        'hours_label' => $day->timeRangeLabel(),
+                        'duration_label' => $day->is_working_day && $day->durationMinutes() > 0 ? $day->durationLabel() : null,
+                        'is_working_day' => $day->is_working_day,
+                    ])
+                    ->values()
+                    ->all()
+                : [],
+            'schedule_rest_days' => $user->schedule
+                ? ($user->schedule->days
+                    ->reject(fn (ScheduleDay $day): bool => $day->is_working_day)
+                    ->sortBy('day_of_week')
+                    ->map(fn (ScheduleDay $day): string => $day->shortLabel())
+                    ->implode(', ') ?: 'Sin días de descanso')
+                : null,
             'last_login_ip' => $user->last_login_ip,
-            'two_factor_enabled' => filled($user->two_factor_confirmed_at),
-            'created_label' => $user->created_at?->format('d/m/Y H:i'),
-            'updated_label' => $user->updated_at?->format('d/m/Y H:i'),
             'edit_url' => route('users.edit', $user),
             'index_url' => route('users.index'),
         ]);

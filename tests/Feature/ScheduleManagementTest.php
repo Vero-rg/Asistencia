@@ -20,7 +20,7 @@ class ScheduleManagementTest extends TestCase
 
         $this->withoutVite();
 
-        $this->admin = User::factory()->create([
+        $this->admin = User::factory()->admin()->create([
             'status' => User::STATUS_ACTIVE,
             'has_system_access' => true,
         ]);

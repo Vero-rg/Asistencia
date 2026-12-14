@@ -26,6 +26,27 @@ trait RegistersAttendancePunches
     }
 
     /**
+     * Normalize the location sent by the clock or the kiosk.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array{lat: float, lng: float, accuracy: int|null}|null
+     */
+    protected function locationFromRequest(array $validated): ?array
+    {
+        if (! isset($validated['location']['lat'], $validated['location']['lng'])) {
+            return null;
+        }
+
+        return [
+            'lat' => round((float) $validated['location']['lat'], 7),
+            'lng' => round((float) $validated['location']['lng'], 7),
+            'accuracy' => isset($validated['location']['accuracy'])
+                ? (int) round((float) $validated['location']['accuracy'])
+                : null,
+        ];
+    }
+
+    /**
      * Register an attendance event for the user.
      *
      * Returns `['error' => string]` when the event cannot be registered right
